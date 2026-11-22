@@ -386,3 +386,10 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
   否则判「不通过（证据不足）」。
 - 单测 `TestReviewTaskDetailsRequiresEvidenceForStatusClaims` 保障该要求不被后续改写移除。
 
+
+## 24. 部署审阅证据规则（2026-11-22）
+
+- 将 `a4f868b` 部署到主办公室，token 轮换为 `61571586…`；`/health` 5 成员、`DRIFT: none`，
+  运行中二进制与构建产物 SHA-256 一致（`b3573f03…`）。
+- 从此新开的审阅任务 brief 会包含第 4 条状态类证据要求（§23）；已存在的审阅任务不受影响。
+
