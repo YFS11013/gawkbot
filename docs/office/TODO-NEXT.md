@@ -26,6 +26,11 @@
 已完成、只在正文留档的补充：2026-11-21 停用外汇简报 routine（job `5`，用户基本不读），
 关闭阻塞任务 `ACMER-3852`；数据链 `\Gawkbot\ForexBridge` + `forex-bridge.py` 保留，决策见 `DESIGN-DECISIONS.md` D8。
 
+已完成、只在正文留档的补充：2026-11-22 主办公室启用编码 bot `eng`（部署 `a0ee026`，成员 5 人），
+受限 bash 白名单含 `go test/build` / `git status,diff,add,commit` / `git push mine *` / `gh pr create *`；
+决策见 `DESIGN-DECISIONS.md` D9，实测成本与验证占比见 `PLAN-CODING-OFFICE.md` §19–20。
+
+
 ## 核心循环 Journey 2 暴露的四个缺陷（2026-11-07，待排期）
 
 来源：`core-loop-runs/2026-11-08-journey2/scorecard.md` §4。五条都有人可见后果，按严重度排。**J2-1 / J2-3 / J2-6 已于 2026-11-08 修复**，复现与测试见下方「2026-11-08 复核」。

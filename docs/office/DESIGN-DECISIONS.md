@@ -141,6 +141,18 @@ digest ──► render_artifacts()（脚本，0 LLM）
 - 判据：`DRIFT: none`；`/scheduler` 中 job 5 为 `enabled=false` / `status=disabled`；
   `schtasks` 中 `\Gawkbot\ForexBridge` 仍 enabled。
 
+### D9 主办公室启用编码 bot（2026-11-22）
+
+- 用户拍板把已在隔离 lab 验证过的代码开发能力放进主办公室：部署 `a0ee026`，roster 新增 `eng`
+  （opencode / `hy4-flash-free`），成员从 4 变 5。
+- 安全边界：`eng` 的 bash 白名单只含 `go test/build`、`git status/diff/add/commit`、
+  `git push mine *`、`gh auth status *`、`gh pr create *`；`curl` / `powershell` / `gh api` /
+  全量 `git push` 仍 deny。其他四个角色 `bash: deny` 不变。
+- 成本已知：实测一个代码任务 68,932 tokens，独立审阅 126,211 tokens，验证占比 64.7%
+  （`PLAN-CODING-OFFICE.md` §19）。这是启用并发前必须计入的成本。
+- 判据：`/health` 5 成员、`DRIFT: none`；`~/.config/opencode/opencode.eng.json` 含上述白名单。
+
+
 ## 4. 被否决的方案
 
 | 方案 | 否决理由 |

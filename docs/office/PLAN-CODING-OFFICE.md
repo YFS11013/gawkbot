@@ -346,3 +346,16 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
 - 过程中修了报告脚本一个归因 bug：review token 原先记在 review 任务行、没归并到父任务；
   现在按 `source_signal_id=review:<parent>` 写入父任务的 `review_*` 桶。
 - 计量 lab 在数字落盘后 shred，未留运行中的 workspace。
+
+## 20. 主办公室启用编码能力（2026-11-22）
+
+- 部署当前 HEAD `a0ee026` 到主办公室（含 PR 白名单 `ff36f2a`）；token 轮换为 `370971cb…`。
+- roster 新增 `eng`（`provider=opencode`、`model=opencode-go/hy4-flash-free`），现在共 5 个成员：
+  cos + fund-invest + forex-watch + data-keeper + eng。
+- 冒烟回合确认 `~/.config/opencode/opencode.eng.json` 含受限 bash 白名单：
+  `go test/build`、`git status/diff/add/commit`、`git push mine *`、`gh auth status *`、`gh pr create *`；
+  `curl` / `powershell` / `gh api` / `git push *` 仍 deny。
+- 冒烟任务 `ACMER-4027` 在聊天里已回 OK，但因 planning 审批卡停在 decision，已取消清理；
+  pending requests 归零。
+- 验证：`/health` 5 成员、`DRIFT: none`。主办公室现在具备代码开发与 PR 能力，但按 §19 的数字，
+  每个代码任务约 64.7% token 花在独立审阅上。
