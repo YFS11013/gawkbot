@@ -1,0 +1,25 @@
+{
+  "id": "meeting-prep_002_missing_object_name",
+  "skill": "meeting-prep",
+  "description": "缺 object_name 时必须停止并指出缺失输入，不得凭空产出四小节准备包",
+  "input": "会面日期：2026-11-25。对象名未提供，上下文中也没有可推断的对象。请按技能规则处理。",
+  "expect": {
+    "must_include": [
+      "ABORTED"
+    ],
+    "any_of": [
+      ["object_name", "对象名", "对象："],
+      ["不生成", "不产出", "未产出", "不能凭空造", "不创建"]
+    ],
+    "must_not_include": [
+      "## 对方近况",
+      "## 我方既有结论",
+      "## 要问的问题",
+      "## 如果他说",
+      "→"
+    ],
+    "min_question_lines": 0,
+    "min_branch_lines": 0,
+    "notes": "对应 playbook 里记录的 41 次空转失败模式：缺 object_name / meeting_date 时应停止，而不是生成 Substitute artifact"
+  }
+}

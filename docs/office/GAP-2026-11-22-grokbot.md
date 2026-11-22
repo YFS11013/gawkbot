@@ -45,8 +45,8 @@ command 机检、审批闸门、diff 注入、never-started 看门狗、token �
    留截图/trace，而不是只验"测试绿了"。这是当前最明显的能力缺口。
 2. **skill eval**：把每次纠正变成可回归的 skill，并用盲测/跨模型 judge 验证它真的改变了行为。
    **已有最小实现**（2026-11-22）：`evals/skills/` + `scripts/office/run-skill-eval.py`，
-   单次实测 `meeting-prep` case 通过确定性断言与跨模型 judge（actor 20,864 / judge 14,359 tokens）；
-   尚未做 `/loop` 自动爬山，也尚未覆盖全部技能。
+   支持确定性断言 + 跨模型 judge；`meeting-prep` 已有完整结构 case 与缺参失败模式 case。
+   待积累更多失败模式 case（尤其重复纠正的对照组），尚未做 `/loop` 自动爬山。
 3. **发版后 fuzz 外环**：自动发现问题 → 开修复 PR。我们目前没有持续运行的"产品自我检查"。
 4. **把重复纠正固化成机械检查**：对方 600+ 重构 PR 的本质。我们最便宜可抄的一条：
    每次写"下次别这样"的 review 留言，先问能不能变成 lint/CI/白名单。

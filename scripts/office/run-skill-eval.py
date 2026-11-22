@@ -105,14 +105,18 @@ def section_lines(text: str, heading: str) -> list[str]:
 
 def deterministic_check(text: str, expect: dict) -> tuple[bool, list[str]]:
     problems: list[str] = []
+    hay = text.lower()
     for frag in expect.get("must_include", []):
-        if frag not in text:
+        if frag.lower() not in hay:
             problems.append(f"missing: {frag}")
+    for i, group in enumerate(expect.get("any_of", [])):
+        if not any(frag.lower() in hay for frag in group):
+            problems.append(f"any_of[{i}] none matched: {group}")
     for frag in expect.get("must_not_include", []):
-        if frag in text:
+        if frag.lower() in hay:
             problems.append(f"forbidden: {frag}")
     questions = sum(1 for line in section_lines(text, "要问的问题")
-                    if re.match(r"^\s*(?:\d+[.)]|[-*])\s+\S", line))
+                    if re.match(r"^\s*(?:\d+[.)]\s*|[-*]\s+)\S", line))
     branches = sum(1 for line in text.splitlines() if "→" in line)
     min_q = int(expect.get("min_question_lines", 0))
     min_b = int(expect.get("min_branch_lines", 0))
@@ -127,7 +131,7 @@ def judge_prompt(text: str, expect: dict) -> str:
     return (
         "你是独立评审，只看交付物正文和验收标准。不要相信作者自述。\n"
         "若交付物满足全部验收标准，输出 {\"pass\": true, \"reason\": \"...\"}；否则输出 {\"pass\": false, \"reason\": \"...\"}。\n"
-        "判定规则：must_include / must_not_include 是子串匹配，不要求整行相等；min_*_lines 按行数统计。\n"
+        "判定规则：must_include / must_not_include 是子串匹配，不要求整行相等；any_of 每组至少匹配一个子串；min_*_lines 按行数统计。\n"
         "# 验收标准\n" + json.dumps(expect, ensure_ascii=False, indent=2) + "\n\n"
         "# 交付物正文\n" + text + "\n"
     )
