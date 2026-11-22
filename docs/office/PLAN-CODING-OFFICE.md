@@ -336,3 +336,13 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
   `team/reviews/pr-flow-probe-20261122.md` 后审批通过，任务 `done/approved`。
 - bot 发现：`gh pr list` 不在 bash 白名单内，无法自行跑机检；机检由 broker 侧完成，结论不受影响。
 - PR #1 已由用户决定关闭（2026-11-22 01:16:50Z，`state=CLOSED`）。流程验证完成，未合并任何代码。
+
+## 19. 验证 token 占比实测（2026-11-22）
+
+- 用当前二进制建临时 lab，任务 `TOKEN-1` 由 opencode hy 写测试、跑 `go test` 通过、提交任务分支；
+  审批后自动生成审阅任务 `TOKEN-13`（`review:TOKEN-1`），产出 4728 字节结论文件。
+- `task-token-report.py` 实测：coding 任务 input 61,160 / output 7,772（合计 68,932）；
+  review 任务 126,211 tokens；**验证占比 64.7%**（总 195,143）。与 Lauren 自述的 70% 同量级。
+- 过程中修了报告脚本一个归因 bug：review token 原先记在 review 任务行、没归并到父任务；
+  现在按 `source_signal_id=review:<parent>` 写入父任务的 `review_*` 桶。
+- 计量 lab 在数字落盘后 shred，未留运行中的 workspace。

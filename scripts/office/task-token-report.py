@@ -118,16 +118,15 @@ def main() -> int:
         task_id = str(row.get("task_id") or "")
         if not task_id:
             continue
-        rec = stats[task_id]
-        rec["turns"] += 1
-        rec["bot"] = str(row.get("agent") or rec["bot"])
+        own = stats[task_id]
+        own["turns"] += 1
+        own["bot"] = str(row.get("agent") or own["bot"])
         parent = review_map.get(task_id)
+        target = stats[parent] if parent else own
         bucket_in = "review_input" if parent else "input"
         bucket_out = "review_output" if parent else "output"
-        rec[bucket_in] += int(row.get("input_tokens") or 0)
-        rec[bucket_out] += int(row.get("output_tokens") or 0)
-        if parent:
-            stats[parent]  # ensure the parent row exists even without its own turns
+        target[bucket_in] += int(row.get("input_tokens") or 0)
+        target[bucket_out] += int(row.get("output_tokens") or 0)
 
     header = f"{'task':<22} {'bot':<14} {'turns':>5} {'input':>10} {'output':>9} {'total':>10} {'review':>10} {'share':>7}"
     print(header)
