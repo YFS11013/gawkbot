@@ -152,6 +152,15 @@ digest ──► render_artifacts()（脚本，0 LLM）
   （`PLAN-CODING-OFFICE.md` §19）。这是启用并发前必须计入的成本。
 - 判据：`/health` 5 成员、`DRIFT: none`；`~/.config/opencode/opencode.eng.json` 含上述白名单。
 
+### D10 审阅状态类声明必须可独立核验（2026-11-22）
+
+- 两次真实审阅（`ACMER-4035`、`CODIN-1`）都把"已提交 / 未推送 / 未开 PR"判为证据不足：
+  作者自述不足以支撑结论，审阅者只能靠 worktree git 元数据或 `gh pr view` 另行核验。
+- 决策：把这一要求写进 `reviewTaskDetails` 的第 4 条，而不是只靠审阅者临场发挥。
+  判据是 `TestReviewTaskDetailsRequiresEvidenceForStatusClaims`；这与 R2 证据制同向。
+- 范围仅限审阅 brief；不改变任务完成闸门，也不自动拦截交付。
+
+
 
 ## 4. 被否决的方案
 

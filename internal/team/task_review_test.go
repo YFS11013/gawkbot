@@ -233,3 +233,10 @@ func TestTerminalApproveQueuesCleanContextReview(t *testing.T) {
 	}
 	t.Fatal("terminal approve did not queue a review task")
 }
+
+func TestReviewTaskDetailsRequiresEvidenceForStatusClaims(t *testing.T) {
+	brief := reviewTaskDetails(teamTask{ID: "T-EVID", Owner: "eng", Artifact: "team/x.md"})
+	if !strings.Contains(brief, "状态类声明") || !strings.Contains(brief, "证据不足") {
+		t.Fatalf("review brief missing the status-claim evidence requirement:\n%s", brief)
+	}
+}

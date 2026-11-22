@@ -378,3 +378,11 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
 - 唤醒 `eng` 后核对 `~/.config/opencode/opencode.eng.json`：同时包含
   `gh pr create *` 与 `gh pr list *`，bot 现在可自行核验已开的 PR。
 
+
+## 23. 审阅模板加入状态类证据要求（2026-11-22）
+
+- 今天两次真实审阅都抓到同一模式：bot 自述"已提交 / 未推送 / 未开 PR"却无可独立核验的 commit SHA
+  或命令输出。`reviewTaskDetails` 新增第 4 条：状态类声明必须引用 commit SHA、命令输出、链接或 worktree git 元数据，
+  否则判「不通过（证据不足）」。
+- 单测 `TestReviewTaskDetailsRequiresEvidenceForStatusClaims` 保障该要求不被后续改写移除。
+

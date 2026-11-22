@@ -30,6 +30,10 @@
 受限 bash 白名单含 `go test/build` / `git status,diff,add,commit` / `git push mine *` / `gh pr create *`；
 决策见 `DESIGN-DECISIONS.md` D9，实测成本与验证占比见 `PLAN-CODING-OFFICE.md` §19–20。
 
+已完成、只在正文留档的补充：2026-11-22 审阅模板新增"状态类声明必须引用可独立核验证据"，
+来源为两次真实审阅的重复发现；决策见 `DESIGN-DECISIONS.md` D10。
+
+
 
 ## 核心循环 Journey 2 暴露的四个缺陷（2026-11-07，待排期）
 
