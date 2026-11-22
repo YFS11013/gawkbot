@@ -320,3 +320,19 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
   进程 PID 18636 路径为仓库内 `gawkbot-fix.exe`、`DRIFT: none`。
 - 埋点实测：探针消息前后 `/usage` total 从 5,883,811 → 5,988,286（+104,475），requests 160；
   `task-token-report.py` 在该 home 无 manifest 时回退到 `/usage`，列出 session / total / 各 bot token。
+
+## 18. 真实 PR 端到端（2026-11-22）
+
+- 代码 `ff36f2a` 扩展 coding bot 白名单（`git push mine *`、`gh auth status *`）并向子进程注入
+  `WUPHF_ALLOW_PUSH=1`，以满足仓库 pre-push hook。
+- 新 lab `coding-pr-lab`（`:7910/:7911`），任务 `CODIN-1`：bot 新建探针文档、commit `894deb0`、
+  `gh auth status` 确认 YFS11013、将分支 `gawkbot-pr-probe-20261122` 推到 `mine`、
+  `gh pr create` 得到 **https://github.com/YFS11013/gawkbot/pull/1**。
+  broker 的 `command` 机检（在 bot 白名单之外执行 `gh pr list`）pass。
+- 外部核验：`gh pr view 1` 显示 OPEN、`base=office-fixes`、`head=gawkbot-pr-probe-20261122`；
+  远端分支存在。注意 diff 为 2244 additions——本地 HEAD 领先远程 `office-fixes`，所以 PR 含本会话全部提交，
+  不只是探针文档。
+- 审批闸门：外部 URL 作为 artifact 被 wiki-only 校验拒绝；把 URL 写进
+  `team/reviews/pr-flow-probe-20261122.md` 后审批通过，任务 `done/approved`。
+- bot 发现：`gh pr list` 不在 bash 白名单内，无法自行跑机检；机检由 broker 侧完成，结论不受影响。
+- PR #1 暂保持 OPEN，是否合并/关闭由用户决定。
