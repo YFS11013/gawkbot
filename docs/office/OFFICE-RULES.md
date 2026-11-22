@@ -52,6 +52,24 @@
 3. **改完必须**：重编译/重启 → 读回产物 → 贴出关键片段。退出码 0 不算验证。
 4. **数字类产出**：正文由脚本渲染，模型只做「读文件 → 逐字复制」。不允许模型自由撰写百分比、票数、概率。
 
+### 3.1 代码任务（owner=eng）
+
+代码开发与 PR 能力已在主办公室启用（`DESIGN-DECISIONS.md` D9）。派活时按以下判据，
+不要把"帮我看看代码"当代码任务：
+
+1. **先判定有没有机检命令**：任务必须有一个能在 worktree 里跑出退出码的命令
+   （`go test ./... -run X` 之类）。没有机检命令的，走普通研究/问答，不占用 `eng`。
+2. **定义必须齐**：Goal / Deliverables / Success criteria + `execution_mode=local_worktree`
+   + `verification_kind=command`（spec 就是那条命令）。缺 Success criteria 会退化成"看着像做完了"。
+3. **审阅是成本主体，不是仪式**：实测验证占 54.3%（lab 64.7%）；审批后自动开干净上下文审阅任务，
+   并把 worktree diff 注入 brief。不要关审阅，也不要拿作者自审替代。
+4. **边界**：成果落在任务分支，不自动合并、不自动 push。开 PR 按可逆性人工决定；
+   `git push mine *`、`gh auth status *`、`gh pr create *`、`gh pr list *` 已在 `eng` 的 bash 白名单内。
+5. **不要靠加 bot 提质量**：单 `eng` 够用；第二个编码 bot 之前先做 turn 上限与 owner 独占
+   （`PLAN-CODING-OFFICE.md` §21 剩余项）。
+
+成本口径见 `PLAN-CODING-OFFICE.md` §19，安全边界见 `DESIGN-DECISIONS.md` D9。
+
 ## 4. 硬规则
 
 - **R1 记忆分层**：账本是 md（`docs/office/` 三份 + `~/.wuphf/wiki/**`，git 可 diff）；`recall`/`retain` 只放触发点与指针；一条事实只写一处；写完必须回读验证。
