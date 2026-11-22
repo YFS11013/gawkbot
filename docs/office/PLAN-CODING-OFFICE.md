@@ -335,4 +335,4 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
 - 审批闸门：外部 URL 作为 artifact 被 wiki-only 校验拒绝；把 URL 写进
   `team/reviews/pr-flow-probe-20261122.md` 后审批通过，任务 `done/approved`。
 - bot 发现：`gh pr list` 不在 bash 白名单内，无法自行跑机检；机检由 broker 侧完成，结论不受影响。
-- PR #1 暂保持 OPEN，是否合并/关闭由用户决定。
+- PR #1 已由用户决定关闭（2026-11-22 01:16:50Z，`state=CLOSED`）。流程验证完成，未合并任何代码。
