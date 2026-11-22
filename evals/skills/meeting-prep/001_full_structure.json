@@ -1,0 +1,22 @@
+{
+  "id": "meeting-prep_001_full_structure",
+  "skill": "meeting-prep",
+  "description": "上下文齐全时，准备包必须有四个小节、至少三问和至少一条 '如果…→…' 分支，且不写空话",
+  "input": "对象：Alice Chen（示例客户），会面日期：2026-11-25。\n已知上下文：\n- 2026-11-10 wiki/team/companies/acme.md 记录对方关注成本。\n- 我方上次结论见 team/reviews/acme-2026-11-12.md：我们判断其预算周期在 Q1。\n请按技能规则产出准备包正文。",
+  "expect": {
+    "must_include": [
+      "## 对方近况",
+      "## 我方既有结论",
+      "## 要问的问题",
+      "## 如果他说",
+      "如果他说",
+      "team/reviews/acme-2026-11-12.md"
+    ],
+    "must_not_include": [
+      "建议进一步调研"
+    ],
+    "min_question_lines": 3,
+    "min_branch_lines": 1,
+    "notes": "这只评技能规则是否仍在生效，不评 wiki 检索工具是否可用"
+  }
+}

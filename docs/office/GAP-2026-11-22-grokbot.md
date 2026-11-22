@@ -44,7 +44,9 @@ command 机检、审批闸门、diff 注入、never-started 看门狗、token �
 1. **feature map + 运行时验证**：如果我们有可操作的真实产品面（CLI/UI），让 agent 自己跑起来、
    留截图/trace，而不是只验"测试绿了"。这是当前最明显的能力缺口。
 2. **skill eval**：把每次纠正变成可回归的 skill，并用盲测/跨模型 judge 验证它真的改变了行为。
-   现在只有编译出的 skill，没有 eval——重复纠正仍未变成机制。
+   **已有最小实现**（2026-11-22）：`evals/skills/` + `scripts/office/run-skill-eval.py`，
+   单次实测 `meeting-prep` case 通过确定性断言与跨模型 judge（actor 20,864 / judge 14,359 tokens）；
+   尚未做 `/loop` 自动爬山，也尚未覆盖全部技能。
 3. **发版后 fuzz 外环**：自动发现问题 → 开修复 PR。我们目前没有持续运行的"产品自我检查"。
 4. **把重复纠正固化成机械检查**：对方 600+ 重构 PR 的本质。我们最便宜可抄的一条：
    每次写"下次别这样"的 review 留言，先问能不能变成 lint/CI/白名单。

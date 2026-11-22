@@ -138,3 +138,6 @@ gawkbot-fix.exe~
 
 # Local verification builds keep dated rollback copies next to the binary
 gawkbot-fix.exe.*
+
+# Skill eval reports are local run artifacts, not source
+evals/skills/reports/
