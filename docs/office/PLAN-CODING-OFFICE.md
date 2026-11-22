@@ -359,3 +359,15 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
   pending requests 归零。
 - 验证：`/health` 5 成员、`DRIFT: none`。主办公室现在具备代码开发与 PR 能力，但按 §19 的数字，
   每个代码任务约 64.7% token 花在独立审阅上。
+
+## 21. 主办公室真实代码任务（2026-11-22）
+
+- `ACMER-4035`：bot 在 worktree 内把 `gh pr list *` 加进 coding bot 白名单并扩展单测，
+  commit `5ad43c9`，`command` 机检 pass；交付物落在 notebook 页。
+- 审阅任务 `ACMER-4043`（7880 字节结论）逐条判定通过并建议采纳；独立核验远端无同名分支、无 open PR，
+  与"未 push / 未开 PR"自述一致；审批完成。
+- 主办公室实测 token：coding input 70,990 / output 5,316（合计 76,306），review 90,525，
+  **验证占比 54.3%**（lab 实测 64.7%，同量级）。
+- 修正 `task-token-report.py` 的路径兼容：主办公室 manifest 在 `<home>/office/events.jsonl`，
+  workspace/lab 在 `<home>/.wuphf/office/events.jsonl`。
+- bot 产出的两处改动已由人并入主仓，`TestWriteHeadlessOpencodeMCPConfigBashPermissionByRole` 通过。

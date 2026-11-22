@@ -91,7 +91,9 @@ def main() -> int:
         except OSError as exc:
             print(f"warning: cannot read token file: {exc}", file=sys.stderr)
 
-    events = Path(args.runtime_home).expanduser() / ".wuphf" / "office" / "events.jsonl"
+    home = Path(args.runtime_home).expanduser()
+    candidates = [home / ".wuphf" / "office" / "events.jsonl", home / "office" / "events.jsonl"]
+    events = next((p for p in candidates if p.exists()), candidates[0])
     rows = read_manifests(events)
     if not rows:
         print(f"no turn manifests at {events}; falling back to broker /usage aggregate")

@@ -138,6 +138,7 @@ func (l *Launcher) writeHeadlessOpencodeMCPConfig(slug string) (string, error) {
 			"git push mine *":  "allow",
 			"gh auth status *": "allow",
 			"gh pr create *":   "allow",
+			"gh pr list *":     "allow",
 		}
 	}
 	agents["wuphf-headless"] = map[string]any{
