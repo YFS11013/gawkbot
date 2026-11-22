@@ -371,3 +371,10 @@ worktree 已创建）的回合对 `https://api.openai.com/v1/responses` 返回 `
 - 修正 `task-token-report.py` 的路径兼容：主办公室 manifest 在 `<home>/office/events.jsonl`，
   workspace/lab 在 `<home>/.wuphf/office/events.jsonl`。
 - bot 产出的两处改动已由人并入主仓，`TestWriteHeadlessOpencodeMCPConfigBashPermissionByRole` 通过。
+
+## 22. 部署 gh pr list 白名单（2026-11-22）
+
+- 将 `2bdc805` 部署到主办公室，token 轮换为 `c4163bfc…`；`/health` 5 成员、`DRIFT: none`。
+- 唤醒 `eng` 后核对 `~/.config/opencode/opencode.eng.json`：同时包含
+  `gh pr create *` 与 `gh pr list *`，bot 现在可自行核验已开的 PR。
+
