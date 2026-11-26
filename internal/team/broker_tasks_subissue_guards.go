@@ -83,10 +83,7 @@ func (b *Broker) applySubIssueCreateRulesLocked(task *teamTask, actor string, al
 	// instead of a fix.
 	leadSlug := strings.ToLower(strings.TrimSpace(officeLeadSlugFrom(b.members)))
 	if leadSlug != "" && strings.EqualFold(strings.TrimSpace(actor), leadSlug) && !isHumanMessageSender(actor) {
-		scope := ""
-		if task.Definition != nil {
-			scope = strings.TrimSpace(task.Definition.ArtifactPath)
-		}
+		scope := declaredArtifactScope(task)
 		if scope == "" && strings.TrimSpace(task.ArtifactNotRequired) == "" {
 			return taskMutationError(
 				TaskMutationInvalid,
@@ -124,8 +121,8 @@ func (b *Broker) applySubIssueCreateRulesLocked(task *teamTask, actor string, al
 	// is handled by the delivered-duplicate path below, and a deliberate redo
 	// can pass allow_duplicate=true.
 	if botAuthored && !allowDuplicate {
-		scope := declaredArtifactScope(task)
-		if scope != "" {
+		scopes := declaredArtifactScopes(task)
+		for _, scope := range scopes {
 			for j := range b.tasks {
 				sib := &b.tasks[j]
 				if strings.TrimSpace(sib.ParentIssueID) != task.ParentIssueID {
@@ -134,7 +131,7 @@ func (b *Broker) applySubIssueCreateRulesLocked(task *teamTask, actor string, al
 				if isTerminalTeamTaskStatus(sib.status) {
 					continue
 				}
-				if !strings.EqualFold(declaredArtifactScope(sib), scope) {
+				if !artifactScopesOverlap(task, sib) {
 					continue
 				}
 				return taskMutationError(
@@ -238,6 +235,7 @@ func openTaskNamesPath(task *teamTask, scope string) bool {
 	fields := []string{task.Title, task.Details}
 	if d := task.Definition; d != nil {
 		fields = append(fields, d.Goal, d.ArtifactPath)
+		fields = append(fields, d.ArtifactPaths...)
 		for _, item := range d.Deliverables {
 			fields = append(fields, item.Name, item.Format)
 		}
@@ -309,7 +307,7 @@ func (b *Broker) applyOpenTopLevelExclusivityLocked(task *teamTask, actor string
 		return nil
 	}
 	channel := normalizeChannelSlug(task.Channel)
-	scope := declaredArtifactScope(task)
+	scopes := declaredArtifactScopes(task)
 	for i := range b.tasks {
 		other := &b.tasks[i]
 		if other.ID == task.ID || strings.TrimSpace(other.ParentIssueID) != "" {
@@ -322,13 +320,17 @@ func (b *Broker) applyOpenTopLevelExclusivityLocked(task *teamTask, actor string
 			continue
 		}
 		// Three signals, cheapest and most exact first:
-		//  1. both declare the same write scope — one file is one deliverable;
-		//  2. the new task declares a path the open task already NAMES (its
-		//     title, details, goal, deliverables or scope) — the human request
-		//     named both pages, so a task that pins one of them is covered;
+		//  1. both declare any common write scope — one file is one deliverable;
+		//  2. the new task declares a path the open task already NAMES;
 		//  3. the titles restate each other.
-		sameScope := scope != "" && SameWikiPath(declaredArtifactScope(other), scope)
-		coveredPath := scope != "" && openTaskNamesPath(other, scope)
+		sameScope := artifactScopesOverlap(task, other)
+		coveredPath := false
+		for _, scope := range scopes {
+			if openTaskNamesPath(other, scope) {
+				coveredPath = true
+				break
+			}
+		}
 		if !sameScope && !coveredPath && !topLevelTitlesRestate(task.Title, other.Title) {
 			continue
 		}

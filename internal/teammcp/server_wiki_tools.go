@@ -174,7 +174,8 @@ func resolveTaskArtifactAuthorization(ctx context.Context, slug, path string) st
 			Owner      string `json:"owner"`
 			Status     string `json:"status"`
 			Definition *struct {
-				ArtifactPath string `json:"artifact_path"`
+				ArtifactPath  string   `json:"artifact_path"`
+				ArtifactPaths []string `json:"artifact_paths"`
 			} `json:"definition"`
 		} `json:"tasks"`
 	}
@@ -190,11 +191,16 @@ func resolveTaskArtifactAuthorization(ctx context.Context, slug, path string) st
 		case "done", "failed", "cancelled", "canceled", "archived":
 			continue
 		}
-		if task.Definition == nil || strings.TrimSpace(task.Definition.ArtifactPath) == "" {
+		if task.Definition == nil {
 			continue
 		}
-		if team.SameWikiPath(task.Definition.ArtifactPath, path) {
-			return strings.TrimSpace(task.ID)
+		candidates := make([]string, 0, 1+len(task.Definition.ArtifactPaths))
+		candidates = append(candidates, task.Definition.ArtifactPath)
+		candidates = append(candidates, task.Definition.ArtifactPaths...)
+		for _, candidate := range candidates {
+			if strings.TrimSpace(candidate) != "" && team.SameWikiPath(candidate, path) {
+				return strings.TrimSpace(task.ID)
+			}
 		}
 	}
 	return ""

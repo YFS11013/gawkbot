@@ -1317,8 +1317,14 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 			// verification wiped both lanes' declared scope). The scope is an
 			// authorization, not part of the goal text: keep the existing one
 			// unless the caller declares a new path.
-			if def.ArtifactPath == "" && task.Definition != nil {
-				def.ArtifactPath = strings.TrimSpace(task.Definition.ArtifactPath)
+			if def.ArtifactPath == "" && len(def.ArtifactPaths) == 0 && task.Definition != nil {
+				scopes := declaredArtifactScopes(&teamTask{Definition: task.Definition})
+				if len(scopes) > 0 {
+					def.ArtifactPath = scopes[0]
+					if len(task.Definition.ArtifactPaths) > 0 || len(scopes) > 1 {
+						def.ArtifactPaths = append([]string(nil), scopes...)
+					}
+				}
 			}
 			// A container must not be authorized to write a lane's file: the
 			// Issue's own artifact may not be one of its lanes' deliverables
@@ -1327,12 +1333,12 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 			// permission to overwrite the very file it is meant to aggregate
 			// (Journey 14: JOURN-1's definition.artifact_path was pinned to
 			// JOURN-12's deliverable).
-			if scope := strings.TrimSpace(def.ArtifactPath); scope != "" {
+			for _, scope := range declaredArtifactScopes(&teamTask{Definition: def}) {
 				if lane, owned := b.childOwningArtifactLocked(task, scope); owned {
 					b.recordGuardRefusalLocked(task, "container scope", fmt.Sprintf("%s is %s's deliverable", scope, lane))
 					return TaskResponse{}, taskMutationError(
 						TaskMutationConflict,
-						fmt.Sprintf("task %s is a container: %s is %s's deliverable, not a file this Issue writes itself. Leave artifact_path out of the definition — the decision card names every lane file.", task.ID, scope, lane),
+						fmt.Sprintf("task %s is a container: %s is %s's deliverable, not a file this Issue writes itself. Leave artifact_path/artifact_paths out of the definition — the decision card names every lane file.", task.ID, scope, lane),
 						nil,
 					)
 				}
@@ -1569,24 +1575,29 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 		//     because the gate hung off reachedDone. Recording an artifact is the
 		//     event worth checking, whatever the status.
 		recorded := reachedDone || strings.TrimSpace(body.ArtifactPath) != ""
-		scopeDeclared := declaredArtifactScope(task)
+		scopes := declaredArtifactScopes(task)
+		scopeDeclared := strings.Join(scopes, ", ")
 		scopeRecorded := strings.TrimSpace(task.Artifact)
+		missingScope := missingDeclaredArtifactPath(task)
 		scopeViolation := ""
-		if recorded && scopeDeclared != "" && scopeRecorded != "" && !taskCompletionProvesDelivery(task) {
+		if recorded && len(scopes) > 0 && scopeRecorded != "" && !taskCompletionProvesDelivery(task) {
 			switch {
 			case isVisualArtifactRef(scopeRecorded):
 				scopeViolation = "visual"
-			case !SameWikiPath(scopeDeclared, scopeRecorded):
+			case !taskDeclaresArtifactPath(task, scopeRecorded):
 				scopeViolation = "foreign"
+			case missingScope != "":
+				scopeViolation = "missing"
 			}
 		}
 		visualOnlyDelivery := scopeViolation == "visual"
 		foreignDelivery := scopeViolation == "foreign"
+		missingDelivery := scopeViolation == "missing"
 		// A declaration can already sit on the task: internal bookkeeping work
 		// (skill runs) stamps one at creation, and a reopened task keeps the
 		// one it earned. The request can add or refresh it, never silently
 		// replace a recorded reason with none.
-		gateApplies := notArtifactDone || visualOnlyDelivery || foreignDelivery
+		gateApplies := notArtifactDone || visualOnlyDelivery || foreignDelivery || missingDelivery
 		declaredNotRequired := gateApplies && strings.TrimSpace(task.ArtifactNotRequired) != ""
 		if gateApplies && strings.EqualFold(strings.TrimSpace(body.Verification), verificationNotRequired) {
 			reason := strings.TrimSpace(body.VerificationReason)
@@ -1629,6 +1640,17 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 				fmt.Sprintf(
 					"task %s declares the write scope %s but records %s as its artifact. Another page is not that deliverable — the declared path was never written, so the lane's work has no home. Publish it with /wiki/write-task at %s, then retry this %s with artifact_path=%s. If the scope was wrong, have the lead redefine the lane (action=define) instead of delivering somewhere else; if this lane genuinely ships no file, pass verification=not_required with verification_reason.",
 					task.ID, scopeDeclared, scopeRecorded, scopeDeclared, action, scopeDeclared,
+				),
+				nil,
+			)
+		}
+		if missingDelivery && !declaredNotRequired {
+			rollbackTask()
+			return TaskResponse{}, taskMutationError(
+				TaskMutationArtifactRequired,
+				fmt.Sprintf(
+					"task %s declares multiple write scopes (%s) but has not published %s. Publish every declared file with /wiki/write-task before closing the task; recording only one artifact is not a complete multi-file delivery.",
+					task.ID, scopeDeclared, missingScope,
 				),
 				nil,
 			)

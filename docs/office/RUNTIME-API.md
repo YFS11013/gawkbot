@@ -62,6 +62,9 @@
 MCP 侧：`team_wiki_write` 增加 `task_id` 参数；给了 `task_id` 就不再要求 `human_request`。
 
 带 `task_id` 的 `POST /wiki/write` 同样在入队前检查 Planning 态；`task_id` 仍只用于归属，人类授权不能替代任务计划批准。
+
+**多文件交付**：`definition.artifact_paths[]` 是 additive 字段，与旧 `artifact_path` 取并集；broker 校验白名单、去重，并保留 `artifact_path` 作为主路径。`/wiki/write-task` 授权集合内任意路径，MCP `team_task` 用 `artifact_paths` 传入。多文件任务完成时，`artifacts[]` 必须包含全部声明路径；只记录一个 `artifact` 不能关闭任务。
+
 **路径必须在 `team/` 下**——`wiki_fs.go:164` / `wiki_git.go:1321` 只接受 `team/` 根，`reviews/…` 会被 wiki 层拒绝。
 
 成本与收益怎么判断（依据 S3：干净上下文审阅者审同模型写的 PR，平均 2 bug/58% 严重）：见 `RESEARCH-2026-11-01-multi-agent.md` §6 的自测口径——

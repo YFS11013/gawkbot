@@ -110,7 +110,7 @@ func (b *Broker) childOwningArtifactLocked(task *teamTask, path string) (string,
 		// A lane's declared write scope counts before it delivers. Otherwise
 		// the Issue can claim the file a lane is about to write in the window
 		// between lane creation and completion, and then overwrite it.
-		if child.Definition != nil && strings.TrimSpace(child.Definition.ArtifactPath) == want {
+		if taskDeclaresArtifactPath(child, want) {
 			return child.ID, true
 		}
 	}

@@ -227,11 +227,8 @@ func (b *Broker) authorizeTaskArtifactWrite(slug, taskID, path string) error {
 	if planningErr := taskArtifactPlanningWriteError(task, path); planningErr != nil {
 		return planningErr
 	}
-	declared := ""
-	if task.Definition != nil {
-		declared = strings.TrimSpace(task.Definition.ArtifactPath)
-	}
-	if declared == "" {
+	scopes := declaredArtifactScopes(task)
+	if len(scopes) == 0 {
 		creator := strings.TrimSpace(task.CreatedBy)
 		if creator == "" {
 			creator = "whoever created it"
@@ -240,11 +237,11 @@ func (b *Broker) authorizeTaskArtifactWrite(slug, taskID, path string) error {
 		}
 		// Name the fix and its owner. "pass human_request instead" told the bot
 		// what not to do and left the human out of the loop entirely.
-		return fmt.Errorf("%w: %s declares no artifact_path, so no wiki path is authorized for it. %s must set definition.artifact_path on the task (or route this deliverable through a human request); retrying this call cannot succeed",
+		return fmt.Errorf("%w: %s declares no artifact_path/artifact_paths, so no wiki path is authorized for it. %s must set definition.artifact_path or definition.artifact_paths on the task (or route this deliverable through a human request); retrying this call cannot succeed",
 			errTaskArtifactUndeclared, taskID, creator)
 	}
-	if !SameWikiPath(declared, path) {
-		return fmt.Errorf("task %s declares artifact_path %q, not %q", taskID, declared, path)
+	if !taskDeclaresArtifactPath(task, path) {
+		return fmt.Errorf("task %s declares artifact_path(s) %q, not %q", taskID, strings.Join(scopes, ", "), path)
 	}
 	return nil
 }

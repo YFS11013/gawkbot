@@ -641,9 +641,18 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
 - **2026-11-27 复查**：`/health` ok、`DRIFT: none`；部署后日志未再出现 `database is locked`，该启动错误按未复发处理。
 - **reopen 真机探针（2026-11-27）**：隔离 `reopen-probe` 建 Planning 任务 `REOPE-1`；bot `reopen` 返回 **403** `reopen cannot approve a plan`，状态仍 `planning/in_progress`；human `reopen` 返回 **200** 并转 `running/in_progress`。J32 的 reopen 覆盖缺口已由确定性 broker 探针补齐（仍不是模型自发触发）。
-- **下一步优先级**：多文件交付授权。当前一个任务只自动授权单个 `definition.artifact_path`，第二个文件仍依赖 `human_request`；先设计兼容的 `artifact_paths[]` 或等价多范围契约，再补 J33 两文件单任务场景。
+- **下一步优先级**：多文件交付授权已实现，待 J33 验证「单任务、两文件、零额外授权往返」后再部署。
+
+### 多文件交付授权（2026-11-27，已实现，待 J33）
+
+- 新增 `definition.artifact_paths[]`，与旧 `artifact_path` 取并集、校验、去重；单字段保留为主路径，旧状态无需迁移。
+- `/wiki/write-task` 与 MCP `team_wiki_write` 可自动授权集合内任意路径；`team_task` 新增 `artifact_paths` 入参。
+- 兄弟/顶层重复守卫与容器守卫按集合重叠判断；多文件完成门要求 `artifacts[]` 包含全部声明路径。
+- 定向回归通过：broker `Artifact|WriteScope|SubIssue|TopLevel|Definition|Container|MultiFile`；MCP `TeamTask|TeamWikiWrite`。
+- 下一步：J33 两文件单任务真机验证；生产尚未部署本次多文件改动。
 
 ---
+
 
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 

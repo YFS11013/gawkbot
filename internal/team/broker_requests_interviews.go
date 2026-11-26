@@ -536,7 +536,7 @@ func accessNeedGrantedByWriteScope(task *teamTask, access string) bool {
 	if task == nil || task.Definition == nil {
 		return false
 	}
-	if strings.TrimSpace(task.Definition.ArtifactPath) == "" {
+	if len(declaredArtifactScopes(task)) == 0 {
 		return false
 	}
 	text := strings.ToLower(strings.TrimSpace(access))

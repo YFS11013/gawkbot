@@ -144,7 +144,7 @@ func handleTeamTask(ctx context.Context, _ *mcp.CallToolRequest, args TeamTaskAr
 	// lane with no scope can never publish to the wiki, so the broker refuses
 	// a lead-authored lane that declares neither a path nor "ships nothing".
 	definitionRequested := action == "define" ||
-		(action == "create" && (strings.TrimSpace(args.Goal) != "" || strings.TrimSpace(args.ArtifactScope) != "" || len(args.Deliverables) > 0))
+		(action == "create" && (strings.TrimSpace(args.Goal) != "" || strings.TrimSpace(args.ArtifactScope) != "" || len(args.ArtifactPaths) > 0 || len(args.Deliverables) > 0))
 	if definitionRequested {
 		definition := map[string]any{"goal": strings.TrimSpace(args.Goal)}
 		if goal := strings.TrimSpace(args.Goal); goal == "" && action == "create" {
@@ -175,6 +175,9 @@ func handleTeamTask(ctx context.Context, _ *mcp.CallToolRequest, args TeamTaskAr
 		// stays what it always was — the delivered-artifact reference.
 		if scope := strings.TrimSpace(args.ArtifactScope); scope != "" {
 			definition["artifact_path"] = scope
+		}
+		if len(args.ArtifactPaths) > 0 {
+			definition["artifact_paths"] = args.ArtifactPaths
 		}
 		payload["definition"] = definition
 	}

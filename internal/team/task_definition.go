@@ -46,22 +46,104 @@ type TaskDefinition struct {
 	// deliverable without a per-write human go-ahead. Empty means the task
 	// has no self-authorized write and callers still need a human_request.
 	ArtifactPath string `json:"artifact_path,omitempty"`
+	// ArtifactPaths is the complete set of wiki paths this task may write.
+	// ArtifactPath remains the primary/legacy path; normalizeTaskDefinition
+	// deduplicates the union and keeps ArtifactPath pointed at the first entry.
+	ArtifactPaths []string `json:"artifact_paths,omitempty"`
 	// DefinedAt is the RFC3339 timestamp stamped by the broker when the
 	// definition was set/updated (callers cannot forge it).
 	DefinedAt string `json:"defined_at,omitempty"`
 }
 
-// declaredArtifactScope returns the wiki path this task may write for itself,
-// normalized for comparison (slashes, no leading "./", trimmed). Empty means
-// the task declared no self-authorized write.
-func declaredArtifactScope(task *teamTask) string {
+// declaredArtifactScopes returns every wiki path this task may write for itself,
+// normalized for comparison and deduplicated. It reads both the legacy singular
+// field and the additive multi-path field so old persisted state needs no
+// migration. Empty means the task declared no self-authorized write.
+func declaredArtifactScopes(task *teamTask) []string {
 	if task == nil || task.Definition == nil {
+		return nil
+	}
+	candidates := make([]string, 0, 1+len(task.Definition.ArtifactPaths))
+	candidates = append(candidates, task.Definition.ArtifactPath)
+	candidates = append(candidates, task.Definition.ArtifactPaths...)
+	seen := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		candidate = strings.TrimPrefix(candidate, "./")
+		candidate = strings.TrimPrefix(candidate, "/")
+		if candidate == "" {
+			continue
+		}
+		duplicate := false
+		for _, existing := range seen {
+			if SameWikiPath(existing, candidate) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			seen = append(seen, candidate)
+		}
+	}
+	return seen
+}
+
+// declaredArtifactScope returns the primary path for legacy callers that still
+// reason about one scope. Multi-path logic must use declaredArtifactScopes.
+func declaredArtifactScope(task *teamTask) string {
+	scopes := declaredArtifactScopes(task)
+	if len(scopes) == 0 {
 		return ""
 	}
-	scope := strings.TrimSpace(task.Definition.ArtifactPath)
-	scope = strings.TrimPrefix(scope, "./")
-	scope = strings.TrimPrefix(scope, "/")
-	return scope
+	return scopes[0]
+}
+
+// taskDeclaresArtifactPath reports whether path is in the task's authorized
+// write set, using the same canonical comparison as the write gate.
+func taskDeclaresArtifactPath(task *teamTask, path string) bool {
+	for _, scope := range declaredArtifactScopes(task) {
+		if SameWikiPath(scope, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// artifactScopesOverlap reports whether two tasks authorize any common path.
+func artifactScopesOverlap(a, b *teamTask) bool {
+	for _, left := range declaredArtifactScopes(a) {
+		for _, right := range declaredArtifactScopes(b) {
+			if SameWikiPath(left, right) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// missingDeclaredArtifactPath returns the first multi-file scope the task has
+// not published yet. Single-path tasks keep the legacy completion behavior;
+// multi-path tasks must publish every file they were authorized to deliver.
+func missingDeclaredArtifactPath(task *teamTask) string {
+	scopes := declaredArtifactScopes(task)
+	if len(scopes) < 2 {
+		return ""
+	}
+	for _, scope := range scopes {
+		found := SameWikiPath(strings.TrimSpace(task.Artifact), scope)
+		if !found {
+			for _, published := range task.Artifacts {
+				if SameWikiPath(published, scope) {
+					found = true
+					break
+				}
+			}
+		}
+		if !found {
+			return scope
+		}
+	}
+	return ""
 }
 
 // normalizeTaskDefinition validates and canonicalizes a definition from the
@@ -78,9 +160,38 @@ func normalizeTaskDefinition(in *TaskDefinition, now string) (*TaskDefinition, e
 		return nil, fmt.Errorf("definition goal is required")
 	}
 	out := &TaskDefinition{Goal: goal, ArtifactPath: strings.TrimSpace(in.ArtifactPath), DefinedAt: now}
+	scopes := make([]string, 0, 1+len(in.ArtifactPaths))
 	if out.ArtifactPath != "" {
 		if err := validateTaskArtifactScope(out.ArtifactPath); err != nil {
 			return nil, err
+		}
+		scopes = append(scopes, out.ArtifactPath)
+	}
+	for i, scope := range in.ArtifactPaths {
+		scope = strings.TrimSpace(scope)
+		if scope == "" {
+			return nil, fmt.Errorf("definition artifact_paths[%d] is empty", i)
+		}
+		if err := validateTaskArtifactScope(scope); err != nil {
+			return nil, fmt.Errorf("definition artifact_paths[%d]: %w", i, err)
+		}
+		duplicate := false
+		for _, existing := range scopes {
+			if SameWikiPath(existing, scope) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			scopes = append(scopes, scope)
+		}
+	}
+	if len(scopes) > 0 {
+		if out.ArtifactPath == "" {
+			out.ArtifactPath = scopes[0]
+		}
+		if len(in.ArtifactPaths) > 0 {
+			out.ArtifactPaths = append([]string(nil), scopes...)
 		}
 	}
 	for i, d := range in.Deliverables {
@@ -231,6 +342,9 @@ func taskDefinitionPacketLines(def *TaskDefinition) []string {
 	}
 	if len(def.AccessNeeded) > 0 {
 		lines = append(lines, "  Access needed: "+truncate(strings.Join(def.AccessNeeded, "; "), 600))
+	}
+	if scopes := declaredArtifactScopes(&teamTask{Definition: def}); len(scopes) > 0 {
+		lines = append(lines, "  Write scope(s): "+truncate(strings.Join(scopes, "; "), 1000))
 	}
 	return lines
 }
