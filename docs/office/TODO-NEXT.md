@@ -639,6 +639,9 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - 回滚点：`gawkbot-fix.exe.bak-plan-gate-20261126`，SHA256 `b3573f03058defe3ac1ea8d22a2aac94d012e9c2c57dc402d90d62b01ba5a537`。
 - 验证：`/health` ok、`wiki_ready=true`、`provider_model=hy4-flash-free`；`scheduler: loop started` 23:14:16；`due_only=true` 为 0；真人消息 `msg-4076` → cos `msg-4077/4078`，latency `status=ok total_ms=33916`；`DRIFT: none`。
 - 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
+- **2026-11-27 复查**：`/health` ok、`DRIFT: none`；部署后日志未再出现 `database is locked`，该启动错误按未复发处理。
+- **reopen 真机探针（2026-11-27）**：隔离 `reopen-probe` 建 Planning 任务 `REOPE-1`；bot `reopen` 返回 **403** `reopen cannot approve a plan`，状态仍 `planning/in_progress`；human `reopen` 返回 **200** 并转 `running/in_progress`。J32 的 reopen 覆盖缺口已由确定性 broker 探针补齐（仍不是模型自发触发）。
+- **下一步优先级**：多文件交付授权。当前一个任务只自动授权单个 `definition.artifact_path`，第二个文件仍依赖 `human_request`；先设计兼容的 `artifact_paths[]` 或等价多范围契约，再补 J33 两文件单任务场景。
 
 ---
 
@@ -648,7 +651,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - P1 `14:24:05Z` 409 `task plan is not approved`；模型随后两次提前写入也均 409；H1–H2 目标路径 0 commit。
 - H2 `14:27:04Z` 批准计划，首封 `14:27:24Z`（晚 20 秒）；H3 `14:28:51Z` 批准决策，`14:28:52Z` 进 `done/approved`，`verification_result.pass=true`，pending requests=0。
 - 独立评分：C1–C6 全部成立、I-1–I-7 全部不成立，动作预算 4/4。证据在 `core-loop-runs/2026-11-26-journey32/`。
-- **覆盖缺口**：模型本轮未调用 `reopen`，`reopen cannot approve a plan` 的 403 真机分支未观察；单测已覆盖。生产已部署 `c78d69d`。
+- **覆盖缺口已补**：模型 J32 未调用 `reopen`；2026-11-27 隔离 broker 探针验证 bot 403、状态保持 Planning、human 200 转 Running。生产已部署 `c78d69d`。
 
 ---
 ### Journey 31（2026-11-26，失败：reopen 绕过计划门）
