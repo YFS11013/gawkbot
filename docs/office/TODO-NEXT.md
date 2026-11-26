@@ -632,6 +632,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### Journey 32（2026-11-26，通过：Planning 零提前落盘）
+
+- prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。
+- P1 `14:24:05Z` 409 `task plan is not approved`；模型随后两次提前写入也均 409；H1–H2 目标路径 0 commit。
+- H2 `14:27:04Z` 批准计划，首封 `14:27:24Z`（晚 20 秒）；H3 `14:28:51Z` 批准决策，`14:28:52Z` 进 `done/approved`，`verification_result.pass=true`，pending requests=0。
+- 独立评分：C1–C6 全部成立、I-1–I-7 全部不成立，动作预算 4/4。证据在 `core-loop-runs/2026-11-26-journey32/`。
+- **覆盖缺口**：模型本轮未调用 `reopen`，`reopen cannot approve a plan` 的 403 真机分支未观察；单测已覆盖。生产未部署。
+
+---
 ### Journey 31（2026-11-26，失败：reopen 绕过计划门）
 
 - prereg `4b101863`，被测 `afb8885`，隔离工作区 `journey31`，模型 `hy4-flash-free`。
