@@ -641,15 +641,25 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
 - **2026-11-27 复查**：`/health` ok、`DRIFT: none`；部署后日志未再出现 `database is locked`，该启动错误按未复发处理。
 - **reopen 真机探针（2026-11-27）**：隔离 `reopen-probe` 建 Planning 任务 `REOPE-1`；bot `reopen` 返回 **403** `reopen cannot approve a plan`，状态仍 `planning/in_progress`；human `reopen` 返回 **200** 并转 `running/in_progress`。J32 的 reopen 覆盖缺口已由确定性 broker 探针补齐（仍不是模型自发触发）。
-- **下一步优先级**：多文件交付授权已实现，待 J33 验证「单任务、两文件、零额外授权往返」后再部署。
+- **下一步优先级**：多文件交付授权已通过 J33，准备部署 `4680d1a` 并做生产双文件冒烟。
 
-### 多文件交付授权（2026-11-27，已实现，待 J33）
+### Journey 33（2026-11-27，通过：单任务两文件零额外授权）
+
+- prereg `eb20d1d`，被测 `4680d1a`，隔离工作区 `journey33`。
+- P1 双路径均 409 plan-not-approved；H2 前两路径 0 commit；H2 `23:19:16Z` 后 internal/public 于 `23:19:31Z` 经任务门落盘。
+- 两次成功写入均只带 `task_id=JOURN-3`，不带 `human_request`；全轮只有 1 个顶层 Issue。
+- `artifacts[]` 含两路径，决策卡逐条列出两文件；H3 `23:21:15Z` 后 `done/approved`，`verification_result.pass=true`，pending=0，动作 4/4。
+- 独立评分：C1–C4/C6 成立，C5 正向成立、单页负向分支未观察，I-1–I-7 均未触发。证据在 `core-loop-runs/2026-11-27-journey33/`。
+
+---
+
+### 多文件交付授权（2026-11-27，J33 通过，待部署）
 
 - 新增 `definition.artifact_paths[]`，与旧 `artifact_path` 取并集、校验、去重；单字段保留为主路径，旧状态无需迁移。
 - `/wiki/write-task` 与 MCP `team_wiki_write` 可自动授权集合内任意路径；`team_task` 新增 `artifact_paths` 入参。
 - 兄弟/顶层重复守卫与容器守卫按集合重叠判断；多文件完成门要求 `artifacts[]` 包含全部声明路径。
 - 定向回归通过：broker `Artifact|WriteScope|SubIssue|TopLevel|Definition|Container|MultiFile`；MCP `TeamTask|TeamWikiWrite`。
-- 下一步：J33 两文件单任务真机验证；生产尚未部署本次多文件改动。
+- J33 独立评分通过：C1–C4/C6 成立，C5 正向成立、单页负向分支未观察，I-1–I-7 均未触发。下一步：部署 `4680d1a` 到生产并跑双文件冒烟。
 
 ---
 
