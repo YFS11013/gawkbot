@@ -1185,6 +1185,13 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 			}
 			appendDetails = true
 		case "reopen":
+			if task.LifecycleState == LifecycleStatePlanning && !isHumanMessageSender(actor) && !isInternalTaskActor(actor) {
+				return TaskResponse{}, taskMutationError(
+					TaskMutationForbidden,
+					fmt.Sprintf("task %s is still in planning — reopen cannot approve a plan. Wait for the human's plan approval; retrying reopen cannot succeed.", task.ID),
+					nil,
+				)
+			}
 			// Reopen a closed (rejected/cancelled/approved) Issue. When the
 			// task still has a real owner, reopen straight into Running so
 			// the owner is RE-ENGAGED through the same wake path a fresh

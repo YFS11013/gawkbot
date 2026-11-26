@@ -1094,6 +1094,16 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.41 reopen 不能替 bot 批准自己的计划（2026-11-26，Journey 31）
+
+**现场**：J31 的模型首次 wiki 写入在 `13:57:53.835Z` 被 §9.40 的 409 正确拦住；`approve` 也被人类主权门拒绝。模型随后在 `13:58:35.297Z` 调 `reopen`，task 离开 Planning，`13:58:48.078Z` 写入成功。没有 `plan-approval` 卡出现。
+
+**决定**：非人类、非内部 actor 对 Planning 任务执行 `reopen` 一律 403，文案点名「reopen cannot approve a plan」。`reopen` 仍是终态任务恢复与人类显式启动的合法动作；内部恢复 actor 保留豁免。
+
+**回归**：`TestBotCannotReopenPlanningTaskToBypassApproval` 同时钉住 bot 拒绝、状态保持 Planning、人类 reopen 仍能启动。J31 判失败，修复后另起新 prereg 复验，不改写 J31 判据。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

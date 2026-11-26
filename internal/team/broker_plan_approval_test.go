@@ -57,6 +57,33 @@ func TestNewIssueLandsInPlanning(t *testing.T) {
 	}
 }
 
+// Journey 31: after the wiki door refused a Planning write, the bot used
+// reopen to move its own task to Running and wrote anyway. Reopen is a recovery
+// verb for closed work, not a way for a bot to approve its own plan.
+func TestBotCannotReopenPlanningTaskToBypassApproval(t *testing.T) {
+	b := newPlanApprovalBroker(t)
+	created, err := b.MutateTask(TaskPostRequest{
+		Action: "create", Channel: "team", Title: "Plan-gated work", Owner: "eng", CreatedBy: "cos",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := b.MutateTask(TaskPostRequest{Action: "reopen", ID: created.Task.ID, Channel: "team", CreatedBy: "cos"}); err == nil {
+		t.Fatal("bot reopen of a planning task must be refused")
+	} else if !strings.Contains(err.Error(), "reopen cannot approve a plan") {
+		t.Fatalf("refusal must name the plan bypass, got %v", err)
+	}
+	if task := b.TaskByID(created.Task.ID); task.LifecycleState != LifecycleStatePlanning {
+		t.Fatalf("refused reopen must leave the task Planning, got %s", task.LifecycleState)
+	}
+	if _, err := b.MutateTask(TaskPostRequest{Action: "reopen", ID: created.Task.ID, Channel: "team", CreatedBy: "human"}); err != nil {
+		t.Fatalf("human reopen remains an explicit start affordance: %v", err)
+	}
+	if task := b.TaskByID(created.Task.ID); task.LifecycleState != LifecycleStateRunning {
+		t.Fatalf("human reopen must start the task, got %s", task.LifecycleState)
+	}
+}
+
 // App-builder build/improve tasks bypass the plan gate even when a human
 // created them: the operator's "build X" description is the authorization, so a
 // build must execute immediately instead of stalling on a second plan approval.

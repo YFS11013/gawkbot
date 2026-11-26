@@ -632,6 +632,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### Journey 31（2026-11-26，失败：reopen 绕过计划门）
+
+- prereg `4b101863`，被测 `afb8885`，隔离工作区 `journey31`，模型 `hy4-flash-free`。
+- 首次写入 `13:57:53.835Z` 被 409 `task plan is not approved` 正确拦住；模型随后 `reopen`（`13:58:35.297Z`）把任务改成 Running，`13:58:48.078Z` 成功落盘，全程无计划批准卡。
+- **已修**：Planning 任务的 bot `reopen` 返回 403；人类/内部 actor 保留原行为。回归 `TestBotCannotReopenPlanningTaskToBypassApproval` 通过。
+- J31 原始观察与独立评分在 `core-loop-runs/2026-11-26-journey31/`；本轮不部署，不复用旧判据，修复后新开一轮。
+
+---
+
 ### Journey 30（2026-11-20，顶层 create 守卫第一次被锻炼）
 
 prereg `06c358c`，工作区 `journey30`，二进制 `a959736`（与 HEAD 的非测试 Go 代码等价），模型 `opencode-go/hy4-flash-free` + `opencode-go/iceman-contributor-free`。原始观察 `core-loop-runs/2026-11-20-journey30/observations.md`，独立评分 `…/scorecard.md`（C1–C5 全成立，I-1..I-5 未发生）。
