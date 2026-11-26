@@ -65,7 +65,7 @@ func handleTeamWikiWrite(ctx context.Context, _ *mcp.CallToolRequest, args TeamW
 		// human for "another message that says write to the wiki" — while its
 		// own lane tasks had declared exactly these paths. Resolve it here so a
 		// task-scoped write needs no argument and no human round trip; the
-		// broker still enforces owner + declared path + open task.
+		// broker still enforces owner + declared path + open task + approved plan.
 		taskID = resolveTaskArtifactAuthorization(ctx, slug, path)
 	}
 	if taskID == "" && !adminDirectWikiWriteBypassEnabled() && !strings.EqualFold(strings.TrimSpace(slug), team.LibrarianSlug) {

@@ -62,6 +62,19 @@ func (b *Broker) handleWikiWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
 		return
 	}
+	if strings.TrimSpace(body.TaskID) != "" {
+		b.mu.Lock()
+		task := b.taskByIDLocked(strings.TrimSpace(body.TaskID))
+		var planningErr error
+		if task != nil && strings.EqualFold(strings.TrimSpace(task.Owner), strings.TrimSpace(body.Slug)) {
+			planningErr = taskArtifactPlanningWriteError(task, body.Path)
+		}
+		b.mu.Unlock()
+		if planningErr != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": planningErr.Error()})
+			return
+		}
+	}
 	isNew := wikiArticleIsNew(worker.Repo(), body.Path)
 	sha, n, err := worker.Enqueue(r.Context(), body.Slug, body.Path, body.Content, body.Mode, body.CommitMessage)
 	if err != nil {
@@ -133,6 +146,8 @@ func (b *Broker) handleWikiWriteTask(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 		case errors.Is(err, errTaskArtifactTaskClosed):
 			status = http.StatusConflict
+		case errors.Is(err, errTaskArtifactPlanUnapproved):
+			status = http.StatusConflict
 		}
 		log.Printf("wiki write-task refused: task=%s slug=%s path=%s: %v", taskID, slug, path, err)
 		if errors.Is(err, errTaskArtifactUndeclared) {
@@ -178,6 +193,10 @@ func (b *Broker) handleWikiWriteTask(w http.ResponseWriter, r *http.Request) {
 var (
 	errTaskArtifactUnknownTask = errors.New("task not found")
 	errTaskArtifactTaskClosed  = errors.New("task is already closed")
+	// errTaskArtifactPlanUnapproved is the plan-first gate: a task may own a
+	// declared path while it is still Planning, but Planning is read-only and
+	// the human has not authorized execution yet.
+	errTaskArtifactPlanUnapproved = errors.New("task plan is not approved")
 	// errTaskArtifactUndeclared is the "nobody pinned a path" case: the task is
 	// open and owned by the caller, but its definition carries no
 	// artifact_path, so there is nothing to authorize against. Journey 3 and
@@ -205,6 +224,9 @@ func (b *Broker) authorizeTaskArtifactWrite(slug, taskID, path string) error {
 	case "done", "failed", "cancelled", "canceled", "archived":
 		return fmt.Errorf("%w: %s is %s", errTaskArtifactTaskClosed, taskID, task.status)
 	}
+	if planningErr := taskArtifactPlanningWriteError(task, path); planningErr != nil {
+		return planningErr
+	}
 	declared := ""
 	if task.Definition != nil {
 		declared = strings.TrimSpace(task.Definition.ArtifactPath)
@@ -225,6 +247,15 @@ func (b *Broker) authorizeTaskArtifactWrite(slug, taskID, path string) error {
 		return fmt.Errorf("task %s declares artifact_path %q, not %q", taskID, declared, path)
 	}
 	return nil
+}
+
+// taskArtifactPlanningWriteError keeps the task-scoped and human-authorized
+// wiki doors on the same plan-first rule. The caller holds b.mu.
+func taskArtifactPlanningWriteError(task *teamTask, path string) error {
+	if task == nil || task.LifecycleState != LifecycleStatePlanning {
+		return nil
+	}
+	return fmt.Errorf("%w: %s is in planning; approve its plan before writing %q", errTaskArtifactPlanUnapproved, task.ID, path)
 }
 
 // SameWikiPath compares two wiki paths the way a filesystem would here:

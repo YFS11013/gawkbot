@@ -25,6 +25,16 @@ func TestAuthorizeTaskArtifactWrite(t *testing.T) {
 	add("ACMER-902", "cos", "in_progress", "")
 	add("ACMER-903", "data-keeper", "in_progress", "team/notes/x.md")
 
+	b.mu.Lock()
+	b.tasks = append(b.tasks,
+		teamTask{ID: "JOURN-PLAN", Owner: "cos", status: "in_progress", LifecycleState: LifecycleStatePlanning,
+			Definition: &TaskDefinition{Goal: "plan", ArtifactPath: "team/reviews/plan.md", DefinedAt: now}},
+		teamTask{ID: "JOURN-RUN", Owner: "cos", status: "in_progress", LifecycleState: LifecycleStateRunning,
+			Definition: &TaskDefinition{Goal: "run", ArtifactPath: "team/reviews/run.md", DefinedAt: now}},
+		teamTask{ID: "JOURN-APPROVED", Owner: "cos", status: "in_progress", LifecycleState: LifecycleStateApproved,
+			Definition: &TaskDefinition{Goal: "approved", ArtifactPath: "team/reviews/approved.md", DefinedAt: now}},
+	)
+	b.mu.Unlock()
 	cases := []struct {
 		name   string
 		slug   string
@@ -40,6 +50,9 @@ func TestAuthorizeTaskArtifactWrite(t *testing.T) {
 		{"not the owner", "data-keeper", "ACMER-900", "reviews/ACMER-899.md", "owned by cos"},
 		{"unknown task", "cos", "ACMER-999", "reviews/ACMER-899.md", "not found"},
 		{"task is closed", "cos", "ACMER-901", "reviews/ACMER-898.md", "already closed"},
+		{"planning task", "cos", "JOURN-PLAN", "team/reviews/plan.md", "plan is not approved"},
+		{"running task", "cos", "JOURN-RUN", "team/reviews/run.md", ""},
+		{"approved task", "cos", "JOURN-APPROVED", "team/reviews/approved.md", ""},
 		{"no declared path", "cos", "ACMER-902", "reviews/ACMER-898.md", "declares no artifact_path"},
 		{"someone else's task", "cos", "ACMER-903", "team/notes/x.md", "owned by data-keeper"},
 	}
@@ -59,6 +72,11 @@ func TestAuthorizeTaskArtifactWrite(t *testing.T) {
 				t.Fatalf("expected refusal mentioning %q, got %q", tc.want, err.Error())
 			}
 		})
+	}
+
+	err := b.authorizeTaskArtifactWrite("cos", "JOURN-PLAN", "team/reviews/plan.md")
+	if !errors.Is(err, errTaskArtifactPlanUnapproved) {
+		t.Fatalf("planning refusal must use the plan-unapproved sentinel, got %v", err)
 	}
 }
 

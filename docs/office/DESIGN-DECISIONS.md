@@ -1078,6 +1078,22 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 - **判断口径**：human 消息发出 2 分钟内，日志无 `stage=started` ⇒ 视为唤醒链路掉线，重启 broker 恢复；重启后 token 轮换，需重读 `%TEMP%\wuphf-broker-token-7892`。
 - **根因**：未定位（疑似 notify/dispatch 循环在长时间空闲后退出）。这是已知间歇故障，重启是恢复手段，不是修复。
 
+### 9.40 Planning 态写入必须由 broker 硬拦（2026-11-26）
+
+**证据**：Journey 30 的首次 wiki 提交在 `12:16:58Z`，两张计划卡直到 `12:20:07Z` 才获批准；评分卡仍判 C1–C5 通过，因为 prereg 没有把“批准前零落盘”写成判据。代码侧，`authorizeTaskArtifactWrite` 只检查 owner、终态与声明路径，`plan_mode.go` 也明确 opencode 没有原生只读沙箱。提示词要求不是安全边界。
+
+**决定**：任务关联的两条 wiki 写入路径都在 Planning 态返回 409：
+
+- `/wiki/write-task`：owner + open + path 匹配之后，再检查 `LifecycleStatePlanning`；Running/Approved 恢复放行，终态仍拒绝。
+- `/wiki/write`：请求带 `task_id` 时，入队前检查该任务；人工授权只决定“允许写哪里”，不能绕过“任务还没批准执行”。
+- MCP 不把 Planning 任务从任务门踢回人工门。它仍解析到 `/wiki/write-task`，由 broker 返回可行动的计划门错误；即使模型传了 `human_request` 也不能回退。
+
+**边界**：无 `task_id` 的人工授权写入仍是独立的人类授权路径；MCP 在唯一未终结任务时会自动归属，因此正常单任务交付会走到新闸门。多任务且无法唯一归属时，broker 不猜测任务，也不全局封死该 bot 的 wiki 维护能力。
+
+**回归**：`TestWikiWritesRequireAnApprovedPlan`、`TestAuthorizeTaskArtifactWrite`、`TestHandleTeamWikiWritePlanningTaskDoesNotFallBackToHumanGate`。下一轮 Journey 必须把“首个 wiki commit ≥ 计划批准时间”写成硬判据。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

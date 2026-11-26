@@ -622,6 +622,16 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 **O3（已修）**：看门狗在 bot 正跑时反复报 `task_stalled`（27–170 秒的回合，有一条超过 10 分钟）。原因很直白：回合没结束时任务当然「没动」，而提醒 tick 只看任务有没有动。现在 `processTaskJob` 升警报前先问派发池「这个任务有没有回合在跑」（`Launcher.HasActiveTurnForTask` 扫 `headless.active`，不另建注册表——并行注册表漏删一项等于永久静音看门狗），命中就 5 分钟后再看。回合结束后第一个 tick 照常报，真卡住的任务不受影响。
 
 
+### Planning 写入硬闸门（2026-11-26，已修，未部署）
+
+- **根因**：J30 首次 wiki 提交 `12:16:58Z`，计划批准 `12:20:07Z`。`authorizeTaskArtifactWrite` 只看 owner/open/path；opencode 无原生只读沙箱，计划模式提示词没有硬约束。
+- **修复**：`/wiki/write-task` 与带 `task_id` 的 `/wiki/write` 都在 Planning 态返回 409 `task plan is not approved`；Running/Approved 放行，Closed 原行为不变。MCP 保持把 Planning 任务路由到任务门，避免带 `human_request` 时回退到人工门。
+- **测试**：`go test ./internal/team -run 'TestAuthorizeTaskArtifactWrite|TestWikiWritesRequireAnApprovedPlan' -count=1` 通过；`go test ./internal/teammcp -run 'TestHandleTeamWikiWrite(ResolvesTheTaskThatDeclaredThePath|PlanningTaskDoesNotFallBackToHumanGate|StaysGatedWhenNoTaskDeclaredThePath|IgnoresTheScopeOfAClosedTask)' -count=1` 通过。
+- **下一步**：Journey 31 prereg 加硬判据「首个 wiki commit ≥ 计划批准时间」，并验证拒绝后模型等批准再写、原核心循环仍闭合。本改动尚未部署生产。
+- **已知边界**：无 `task_id` 的人工授权写入不全局封死；唯一未终结任务由 MCP 自动归属，多任务无法唯一归属时 broker 不猜。
+
+---
+
 ### Journey 30（2026-11-20，顶层 create 守卫第一次被锻炼）
 
 prereg `06c358c`，工作区 `journey30`，二进制 `a959736`（与 HEAD 的非测试 Go 代码等价），模型 `opencode-go/hy4-flash-free` + `opencode-go/iceman-contributor-free`。原始观察 `core-loop-runs/2026-11-20-journey30/observations.md`，独立评分 `…/scorecard.md`（C1–C5 全成立，I-1..I-5 未发生）。

@@ -349,6 +349,53 @@ func TestHandleTeamWikiWriteResolvesTheTaskThatDeclaredThePath(t *testing.T) {
 	}
 }
 
+// A planning task still resolves to the task-scoped door. It must not fall back
+// to /wiki/write just because a human_request is present: the broker rejects
+// that task write until the plan is approved.
+func TestHandleTeamWikiWritePlanningTaskDoesNotFallBackToHumanGate(t *testing.T) {
+	srv, auth := stubBroker(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tasks":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tasks": []map[string]any{
+					{"id": "JOURN-PLAN", "owner": "cos", "status": "in_progress", "lifecycle_state": "planning",
+						"definition": map[string]any{"artifact_path": "team/reviews/plan.md"}},
+				},
+			})
+		case "/wiki/write-task":
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "task plan is not approved: JOURN-PLAN is in planning"})
+		case "/wiki/write":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"path": "team/reviews/plan.md", "commit_sha": "abc1234", "bytes_written": 9,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	defer srv.Close()
+	withBrokerURL(t, srv.URL)
+	t.Setenv("WUPHF_ENABLE_AGENT_WIKI_WRITE", "")
+	t.Setenv("WUPHF_AGENT_SLUG", "cos")
+
+	res, _, err := handleTeamWikiWrite(context.Background(), nil, TeamWikiWriteArgs{
+		ArticlePath:  "team/reviews/plan.md",
+		Mode:         "create",
+		Content:      "# Too early\n",
+		CommitMsg:    "reviews: before plan approval",
+		HumanRequest: "msg-human",
+	})
+	if err != nil {
+		t.Fatalf("handler returned transport error: %v", err)
+	}
+	if !isToolError(res) || !strings.Contains(toolErrorText(res), "plan is not approved") {
+		t.Fatalf("planning task must surface the broker refusal, got %q", toolErrorText(res))
+	}
+	if auth.lastPath != "/wiki/write-task" {
+		t.Fatalf("planning task must not fall back to the human gate, last path=%q", auth.lastPath)
+	}
+}
+
 // No task of yours declares it, so the human-request gate still applies — the
 // lookup must not turn into a blanket authorization.
 func TestHandleTeamWikiWriteStaysGatedWhenNoTaskDeclaredThePath(t *testing.T) {
