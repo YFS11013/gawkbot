@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `c78d69d` 构建，SHA256 `6adf1183…`，2026-11-26 23:14 部署，PID `65364`；回滚 `gawkbot-fix.exe.bak-plan-gate-20261126` |
+| 当前二进制 | `4680d1a` 构建，SHA256 `ad6083d4…`，2026-11-27 07:25 部署，PID `46452`；回滚 `gawkbot-fix.exe.bak-multifile-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -641,7 +641,16 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
 - **2026-11-27 复查**：`/health` ok、`DRIFT: none`；部署后日志未再出现 `database is locked`，该启动错误按未复发处理。
 - **reopen 真机探针（2026-11-27）**：隔离 `reopen-probe` 建 Planning 任务 `REOPE-1`；bot `reopen` 返回 **403** `reopen cannot approve a plan`，状态仍 `planning/in_progress`；human `reopen` 返回 **200** 并转 `running/in_progress`。J32 的 reopen 覆盖缺口已由确定性 broker 探针补齐（仍不是模型自发触发）。
-- **下一步优先级**：多文件交付授权已通过 J33，准备部署 `4680d1a` 并做生产双文件冒烟。
+- **下一步优先级**：多文件交付授权已通过 J33 并部署生产；后续按真实使用反馈决定是否扩展 UI 多路径展示。
+
+### 多文件生产部署（2026-11-27 07:25 北京）
+
+- 部署源码 `4680d1a`，二进制 SHA256 `ad6083d42d127b400e0ebe88ce730fe2077e36eb469b1ebef9c92ab04be4a832`，新 PID `46452`，旧 PID `65364`。
+- 回滚点：`gawkbot-fix.exe.bak-multifile-20261127`，SHA256 `6adf118369c3b39a78e20d1e4960f8a10a37a136993b1584943a517965eec05c`。
+- 验证：`/health` ok、`wiki_ready=true`、`scheduler: loop started` 07:25:58、`DRIFT: none`；真人 `msg-4079` → cos `msg-4082/4083`，latency `status=ok`。
+- 隔离 API 冒烟：`MULTI-1` 双路径 Planning 探针均 409；批准后两路径写入均 200；`artifacts[]` 含两路径，任务 `done/approved`。
+
+---
 
 ### Journey 33（2026-11-27，通过：单任务两文件零额外授权）
 
@@ -653,13 +662,13 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### 多文件交付授权（2026-11-27，J33 通过，待部署）
+### 多文件交付授权（2026-11-27，J33 通过并部署）
 
 - 新增 `definition.artifact_paths[]`，与旧 `artifact_path` 取并集、校验、去重；单字段保留为主路径，旧状态无需迁移。
 - `/wiki/write-task` 与 MCP `team_wiki_write` 可自动授权集合内任意路径；`team_task` 新增 `artifact_paths` 入参。
 - 兄弟/顶层重复守卫与容器守卫按集合重叠判断；多文件完成门要求 `artifacts[]` 包含全部声明路径。
 - 定向回归通过：broker `Artifact|WriteScope|SubIssue|TopLevel|Definition|Container|MultiFile`；MCP `TeamTask|TeamWikiWrite`。
-- J33 独立评分通过：C1–C4/C6 成立，C5 正向成立、单页负向分支未观察，I-1–I-7 均未触发。下一步：部署 `4680d1a` 到生产并跑双文件冒烟。
+- J33 独立评分通过：C1–C4/C6 成立，C5 正向成立、单页负向分支未观察，I-1–I-7 均未触发。`4680d1a` 已部署生产，双路径 API 冒烟通过。
 
 ---
 
