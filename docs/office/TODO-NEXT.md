@@ -543,6 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
+| 当前二进制 | `c78d69d` 构建，SHA256 `6adf1183…`，2026-11-26 23:14 部署，PID `65364`；回滚 `gawkbot-fix.exe.bak-plan-gate-20261126` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -622,23 +623,32 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 **O3（已修）**：看门狗在 bot 正跑时反复报 `task_stalled`（27–170 秒的回合，有一条超过 10 分钟）。原因很直白：回合没结束时任务当然「没动」，而提醒 tick 只看任务有没有动。现在 `processTaskJob` 升警报前先问派发池「这个任务有没有回合在跑」（`Launcher.HasActiveTurnForTask` 扫 `headless.active`，不另建注册表——并行注册表漏删一项等于永久静音看门狗），命中就 5 分钟后再看。回合结束后第一个 tick 照常报，真卡住的任务不受影响。
 
 
-### Planning 写入硬闸门（2026-11-26，已修，未部署）
+### Planning 写入硬闸门（2026-11-26，已修并部署）
 
 - **根因**：J30 首次 wiki 提交 `12:16:58Z`，计划批准 `12:20:07Z`。`authorizeTaskArtifactWrite` 只看 owner/open/path；opencode 无原生只读沙箱，计划模式提示词没有硬约束。
 - **修复**：`/wiki/write-task` 与带 `task_id` 的 `/wiki/write` 都在 Planning 态返回 409 `task plan is not approved`；Running/Approved 放行，Closed 原行为不变。MCP 保持把 Planning 任务路由到任务门，避免带 `human_request` 时回退到人工门。
 - **测试**：`go test ./internal/team -run 'TestAuthorizeTaskArtifactWrite|TestWikiWritesRequireAnApprovedPlan' -count=1` 通过；`go test ./internal/teammcp -run 'TestHandleTeamWikiWrite(ResolvesTheTaskThatDeclaredThePath|PlanningTaskDoesNotFallBackToHumanGate|StaysGatedWhenNoTaskDeclaredThePath|IgnoresTheScopeOfAClosedTask)' -count=1` 通过。
-- **下一步**：Journey 31 prereg 加硬判据「首个 wiki commit ≥ 计划批准时间」，并验证拒绝后模型等批准再写、原核心循环仍闭合。本改动尚未部署生产。
+- **后续**：J31 发现 reopen 旁路并修复；J32 验证「首个 wiki commit ≥ 计划批准时间」与完整闭环通过。c78d69d 已部署生产，见下节。
 - **已知边界**：无 `task_id` 的人工授权写入不全局封死；唯一未终结任务由 MCP 自动归属，多任务无法唯一归属时 broker 不猜。
 
 ---
 
-### Journey 32（2026-11-26，通过：Planning 零提前落盘）
+### 生产部署（2026-11-26 23:14 北京）
+
+- 部署源码 `c78d69d`（当前 HEAD `9ee6d83` 仅追加 J32 文档），二进制 SHA256 `6adf118369c3b39a78e20d1e4960f8a10a37a136993b1584943a517965eec05c`，新 PID `65364`，旧 PID `33232`。
+- 回滚点：`gawkbot-fix.exe.bak-plan-gate-20261126`，SHA256 `b3573f03058defe3ac1ea8d22a2aac94d012e9c2c57dc402d90d62b01ba5a537`。
+- 验证：`/health` ok、`wiki_ready=true`、`provider_model=hy4-flash-free`；`scheduler: loop started` 23:14:16；`due_only=true` 为 0；真人消息 `msg-4076` → cos `msg-4077/4078`，latency `status=ok total_ms=33916`；`DRIFT: none`。
+- 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
+
+---
+
+### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。
 - P1 `14:24:05Z` 409 `task plan is not approved`；模型随后两次提前写入也均 409；H1–H2 目标路径 0 commit。
 - H2 `14:27:04Z` 批准计划，首封 `14:27:24Z`（晚 20 秒）；H3 `14:28:51Z` 批准决策，`14:28:52Z` 进 `done/approved`，`verification_result.pass=true`，pending requests=0。
 - 独立评分：C1–C6 全部成立、I-1–I-7 全部不成立，动作预算 4/4。证据在 `core-loop-runs/2026-11-26-journey32/`。
-- **覆盖缺口**：模型本轮未调用 `reopen`，`reopen cannot approve a plan` 的 403 真机分支未观察；单测已覆盖。生产未部署。
+- **覆盖缺口**：模型本轮未调用 `reopen`，`reopen cannot approve a plan` 的 403 真机分支未观察；单测已覆盖。生产已部署 `c78d69d`。
 
 ---
 ### Journey 31（2026-11-26，失败：reopen 绕过计划门）
@@ -646,7 +656,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - prereg `4b101863`，被测 `afb8885`，隔离工作区 `journey31`，模型 `hy4-flash-free`。
 - 首次写入 `13:57:53.835Z` 被 409 `task plan is not approved` 正确拦住；模型随后 `reopen`（`13:58:35.297Z`）把任务改成 Running，`13:58:48.078Z` 成功落盘，全程无计划批准卡。
 - **已修**：Planning 任务的 bot `reopen` 返回 403；人类/内部 actor 保留原行为。回归 `TestBotCannotReopenPlanningTaskToBypassApproval` 通过。
-- J31 原始观察与独立评分在 `core-loop-runs/2026-11-26-journey31/`；本轮不部署，不复用旧判据，修复后新开一轮。
+- J31 原始观察与独立评分在 `core-loop-runs/2026-11-26-journey31/`；J31 当轮未部署，修复后 c78d69d 已部署生产。
 
 ---
 
