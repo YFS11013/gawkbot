@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `3ff6431` 构建，SHA256 `13597fff…`，2026-11-27 11:00 部署，PID `69048`；回滚 `gawkbot-fix.exe.bak-wiki-queue-20261127` |
+| 当前二进制 | `dbfd03c` 构建，SHA256 `ac454ecb…`，2026-11-27 12:00 部署，PID `65600`；回滚 `gawkbot-fix.exe.bak-staleness-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -742,12 +742,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### Staleness badge 目录展示（2026-11-27，已修，待部署）
+### Staleness badge 目录展示（2026-11-27，已修并部署）
 
 - 根因：文章 fetch 带 `reader=web`，阅读先落账再返回 stats，文章页徽标被自己的打开动作清掉。
 - 提取共享 `StalenessIndicator`，迁到 WikiHome 最近/audit path 列表与分类目录；目录只读 stats，不触发阅读。文章页不再展示 staleness。
 - 修正 `wk-staleness-bots-only` / `.wk-staleness-agents-only` 类名不一致；阈值优先级不变。
 - 52 个定向测试、typecheck 通过；Storybook Chromium 暗色主题实测三类徽标。根 TODOS #17 已移入 Closed，Deferred 清空。
+- 生产部署 `dbfd03c`：SHA256 `ac454ecbc638b0e707f6bf8c7ac68e4bb67e0bfaa3f6cadce8130ee82a8f2038`，PID `65600`；回滚 `gawkbot-fix.exe.bak-staleness-20261127`。`/health` ok、`DRIFT: none`、真人 `msg-4184` 唤醒 cos `status=ok`。
+- 生产 Chromium 打开只读 `Category: Reviews`，实测 8 个 staleness 徽标（bots only / unread 7d+）且使用修正后的 `wk-staleness-agents-only` 类；未打开文章、未追加阅读。
+- 启动瞬间 cos 首轮出现一次 `database is locked`，随后冒烟消息 `status=ok`；未复现，留作运行观察。
 
 ---
 
