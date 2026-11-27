@@ -946,3 +946,10 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 首次决策因第三节用 learning/proof 冒充审阅 brief 证据被退回；修正为“作者侧无法观察，待独立审阅确认”后批准。
 - 自动审阅任务 `ACMER-4313`（@cos）的 brief 实测包含 `channel=data-keeper__human`、`status=done`、`lifecycle_state=approved`、`review_state=approved`、`verification=true` 与完整 artifacts；审阅报告据此判定 4/4 通过、0 阻断、0 一般，并独立确认验证点二成立。
 - 主任务与审阅任务均 `done/approved`，`verification_result.pass=true`；证据文件为 `team/reviews/packet-review-prod-2026-11-27.md` 与 `team/reviews/ACMER-4273.md`。
+
+### Work packet 注入 broker UTC（2026-11-27）
+
+- 根因：PING `ACMER-4332` 需要当前 UTC，但 packet 无时间、cos 无 shell/clock 工具，三次 websearch 抓缓存页面，单 session 累计 354,224 tokens。
+- 修复：消息工作包与任务执行包首部统一加入 `- Broker UTC: <RFC3339>`，取 broker 进程本机时钟。
+- 边界：时间戳是 packet 构建时刻，不是回合结束实时时钟；不新增 MCP 时间工具，不放宽 bash/webfetch。
+- 回归：两类 packet 的 UTC 字段可解析且保持新鲜。

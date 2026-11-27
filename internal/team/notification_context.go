@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/nex-crm/wuphf/internal/channel"
 )
@@ -563,6 +564,14 @@ func (b *notificationContextBuilder) ResponseInstructionForTarget(msg channelMes
 	return fmt.Sprintf("You are @%s. You were woken because the thread brushes your domain. If you have a sharp take, a push-back from your expertise, or a quick observation that moves the work, drop it — short. Skip the turn only if you truly have nothing to add; do not reply just to acknowledge.", slug)
 }
 
+// brokerUTCPacketLine gives every bot work packet an authoritative dispatch
+// time from the broker process. Without it, a simple request for the current
+// time sends cos into cached web searches because office roles have no shell
+// and there is no dedicated clock tool.
+func brokerUTCPacketLine() string {
+	return fmt.Sprintf("- Broker UTC: %s", time.Now().UTC().Format(time.RFC3339))
+}
+
 // BuildMessageWorkPacket returns the work packet a notified bot receives
 // for a channel message: header lines (thread / DM preamble / group
 // preamble / tagged hint / active task), recent-message context, and (for
@@ -588,6 +597,7 @@ func (b *notificationContextBuilder) BuildMessageWorkPacketWithContext(msg chann
 	}
 	lines := []string{
 		"Work packet:",
+		brokerUTCPacketLine(),
 		fmt.Sprintf("- Thread: #%s reply_to %s", channelSlug, msg.ID),
 	}
 	if isDM, _ := b.targeter.IsChannelDM(channelSlug); isDM {
@@ -739,6 +749,7 @@ func (b *notificationContextBuilder) BuildTaskExecutionPacketWithContext(slug st
 	lines := []string{
 		fmt.Sprintf("[Task update from @%s]", action.Actor),
 		"Work packet:",
+		brokerUTCPacketLine(),
 		// Full title — the title is part of the work contract. The live
 		// $61k account was briefed as $6k because a lane worked off the
 		// display-clipped title (ICP-eval v2 [00:00]/[00:10]).

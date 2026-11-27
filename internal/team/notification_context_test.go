@@ -14,6 +14,7 @@ package team
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nex-crm/wuphf/internal/bot"
 	"github.com/nex-crm/wuphf/internal/channel"
@@ -420,6 +421,36 @@ func TestNotificationContext_BuildMessageWorkPacket_BasicShape(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in packet:\n%s", want, got)
 		}
+	}
+}
+
+func TestNotificationContext_WorkPacketsIncludeFreshBrokerUTC(t *testing.T) {
+	b := newTestNotifyContextBuilder(t)
+	packets := map[string]string{
+		"message": b.BuildMessageWorkPacket(channelMessage{ID: "m-utc", Channel: "general", From: "you"}, "eng"),
+		"task": b.BuildTaskExecutionPacket("eng", officeActionLog{Actor: "cos", Kind: "task_assigned"}, teamTask{
+			ID: "t-utc", Title: "check the clock", Owner: "eng", status: "in_progress",
+		}, "kickoff"),
+	}
+	const prefix = "- Broker UTC: "
+	for name, packet := range packets {
+		t.Run(name, func(t *testing.T) {
+			idx := strings.Index(packet, prefix)
+			if idx < 0 {
+				t.Fatalf("work packet missing broker UTC line:\n%s", packet)
+			}
+			fields := strings.Fields(strings.TrimPrefix(packet[idx:], prefix))
+			if len(fields) == 0 {
+				t.Fatal("broker UTC line has no timestamp")
+			}
+			got, err := time.Parse(time.RFC3339, fields[0])
+			if err != nil {
+				t.Fatalf("broker UTC timestamp %q is not RFC3339: %v", fields[0], err)
+			}
+			if delta := time.Since(got); delta < -time.Minute || delta > 5*time.Minute {
+				t.Fatalf("broker UTC timestamp is stale or in the future: %s (delta %s)", fields[0], delta)
+			}
+		})
 	}
 }
 

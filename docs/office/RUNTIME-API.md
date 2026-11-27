@@ -5,6 +5,7 @@
 
 鉴权：`token = GET 127.0.0.1:7891/api-token`，之后 `Authorization: Bearer <token>` 打 `7892`。
 每次 broker 重启 token 会变，且 `%TEMP%\wuphf-broker-token-7892` 会被重写。
+所有 bot work packet（消息工作包与任务执行包）首部包含 `- Broker UTC: <RFC3339>`，取 broker 进程的本机 UTC 时间。bot 需要“当前时间”时直接引用该值，不要用 websearch 抓缓存页面。
 
 ## 1. 任务
 
