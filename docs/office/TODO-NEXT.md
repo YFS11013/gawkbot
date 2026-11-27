@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `dd2ee42` 构建，SHA256 `a0aad42b…`，2026-11-27 09:42 部署，PID `24832`；回滚 `gawkbot-fix.exe.bak-approval-tests-20261127` |
+| 当前二进制 | `9ccc2a1` 构建，SHA256 `d8b99fd0…`，2026-11-27 09:52 部署，PID `41920`；回滚 `gawkbot-fix.exe.bak-badge-contrast-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -702,11 +702,13 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### nex-dark BLOCKING badge 对比度（2026-11-27，已修，待部署）
+### nex-dark BLOCKING badge 对比度（2026-11-27，已修并部署）
 
 - 复测 `.badge-yellow` 为 4.278:1，低于普通文本 AA 4.5:1；旧 3.35:1 已失效。
 - `nex-dark` 仅将徽标文字改为 `--warning-300`，背景不变，实测 8.998:1；不全局改警告色。
 - 回归从实际 CSS 计算最终颜色；17 个定向测试、typecheck、前端 build 通过，Storybook Chromium 实测一致。
+- 生产部署 `9ccc2a1`：SHA256 `d8b99fd02de9027d532bf2e64a81deb98a4ffe40b7f8ee158daea31bbcfb7f00`，PID `41920`；回滚 `gawkbot-fix.exe.bak-badge-contrast-20261127`。生产 `/themes/nex-dark.css` 已含 scoped override，`/health` ok、`DRIFT: none`、真人 `msg-4158` 唤醒 cos `status=ok`。
+- 启动瞬间 cos 首轮出现一次 `database is locked`，随后 forex-watch 与冒烟消息均 `status=ok`；未复现，留作运行观察。
 
 ---
 
