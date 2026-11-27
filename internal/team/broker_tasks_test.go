@@ -3555,7 +3555,7 @@ func TestInFlightTasksExcludesCompletedStatus(t *testing.T) {
 	}
 }
 
-func TestBrokerMemoryWorkflowCompletionGateAndOverride(t *testing.T) {
+func TestBrokerMemoryWorkflowDoesNotBlockCompletion(t *testing.T) {
 	b := newTestBroker(t)
 	if err := b.StartOnPort(0); err != nil {
 		t.Fatalf("failed to start broker: %v", err)
@@ -3593,8 +3593,8 @@ func TestBrokerMemoryWorkflowCompletionGateAndOverride(t *testing.T) {
 	if err := json.Unmarshal(raw, &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.Task.MemoryWorkflow == nil || !created.Task.MemoryWorkflow.Required {
-		t.Fatalf("expected required workflow on create, got %+v", created.Task.MemoryWorkflow)
+	if created.Task.MemoryWorkflow == nil || !created.Task.MemoryWorkflow.Required || created.Task.MemoryWorkflow.Status != MemoryWorkflowStatusPending {
+		t.Fatalf("expected pending required workflow on create, got %+v", created.Task.MemoryWorkflow)
 	}
 
 	completeResp, raw := postTask(map[string]any{
@@ -3604,40 +3604,20 @@ func TestBrokerMemoryWorkflowCompletionGateAndOverride(t *testing.T) {
 		"verification":        "not_required",
 		"verification_reason": "fixture: no deliverable",
 	})
-	if completeResp.StatusCode != http.StatusConflict {
-		t.Fatalf("expected completion conflict, got status=%d body=%s", completeResp.StatusCode, raw)
+	if completeResp.StatusCode != http.StatusOK {
+		t.Fatalf("pending memory evidence must not block completion, got status=%d body=%s", completeResp.StatusCode, raw)
 	}
-	if !strings.Contains(string(raw), "memory workflow incomplete") {
-		t.Fatalf("expected actionable memory workflow error, got %s", raw)
-	}
-
-	overrideResp, raw := postTask(map[string]any{
-		"action":                          "complete",
-		"id":                              created.Task.ID,
-		"created_by":                      "cos",
-		"verification":                    "not_required",
-		"verification_reason":             "fixture: no deliverable",
-		"memory_workflow_override":        true,
-		"memory_workflow_override_reason": "Human reviewed and accepted missing memory evidence.",
-	})
-	if overrideResp.StatusCode != http.StatusOK {
-		t.Fatalf("override status=%d body=%s", overrideResp.StatusCode, raw)
-	}
-	var overridden struct {
+	var completed struct {
 		Task teamTask `json:"task"`
 	}
-	if err := json.Unmarshal(raw, &overridden); err != nil {
-		t.Fatalf("decode override: %v", err)
+	if err := json.Unmarshal(raw, &completed); err != nil {
+		t.Fatalf("decode completion: %v", err)
 	}
-	if overridden.Task.Status() != "done" {
-		t.Fatalf("expected done after override, got %+v", overridden.Task)
+	if completed.Task.Status() != "done" {
+		t.Fatalf("expected done, got %+v", completed.Task)
 	}
-	wf := overridden.Task.MemoryWorkflow
-	if wf == nil || wf.Status != MemoryWorkflowStatusOverridden || wf.Override == nil {
-		t.Fatalf("expected recorded override, got %+v", wf)
-	}
-	if wf.Override.Actor != "cos" || wf.Override.Reason == "" || wf.Override.Timestamp == "" {
-		t.Fatalf("override metadata missing: %+v", wf.Override)
+	if completed.Task.MemoryWorkflow == nil || completed.Task.MemoryWorkflow.Status != MemoryWorkflowStatusPending {
+		t.Fatalf("completion must preserve pending evidence instead of synthesizing satisfaction: %+v", completed.Task.MemoryWorkflow)
 	}
 }
 

@@ -6,6 +6,8 @@ All notable changes to WUPHF will be documented in this file.
 
 ### Fixed
 
+- Memory workflow evidence no longer blocks task completion. The gate only covered research-shaped tasks, was bypassed by other terminal paths, and left real production tasks `done` with `pending` evidence; bots also had no MCP override path. The completion check and override write fields are removed, while lookup/capture/promote recording, reconciliation, and historical override reads remain. A broker regression completes a required `pending` workflow without fabricating `satisfied` evidence.
+
 - The Dark theme's warning badges now meet WCAG AA for normal text. `nex-dark .badge-yellow` previously resolved to 4.278:1; it now uses the lighter `--warning-300` ink for 8.998:1 while keeping the dark warning surface. A regression derives both colors from the shipped CSS and fails below 4.5:1; Storybook/Chromium computed styles confirm the rendered pair.
 
 - External-action approval timeout, rejection, and cancellation paths now have deterministic unit coverage. `approvalWaiter` isolates polling, timing, and audit callbacks so tests do not wait 30 minutes or require a live broker; the production gate keeps the same request, timeout, audit, and error behavior. Tests: `TestApprovalWaiterTimeout`, `TestApprovalWaiterReject`, `TestApprovalWaiterCancel`, `TestApprovalWaiterApprove`.

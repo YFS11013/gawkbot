@@ -56,26 +56,22 @@ describe("tasks api client", () => {
     });
   });
 
-  it("updateTaskStatus includes memory workflow override evidence", async () => {
+  it("updateTaskStatus forwards the request-changes override reason", async () => {
     const response: api.TaskResponse = {
       task: { id: "task-1", title: "Write contract", status: "done" },
     };
     const postSpy = vi.spyOn(client, "post").mockResolvedValue(response);
 
     await expect(
-      api.updateTaskStatus("task-1", "complete", "general", "human", {
-        memoryWorkflowOverride: true,
-        memoryWorkflowOverrideReason: "manual review complete",
+      api.updateTaskStatus("task-1", "request_changes", "general", "human", {
+        overrideReason: "manual review complete",
       }),
     ).resolves.toEqual(response);
     expect(postSpy).toHaveBeenCalledWith("/tasks", {
-      action: "complete",
+      action: "request_changes",
       id: "task-1",
       channel: "general",
       created_by: "human",
-      memory_workflow_override: true,
-      memory_workflow_override_actor: "human",
-      memory_workflow_override_reason: "manual review complete",
       override_reason: "manual review complete",
     });
   });

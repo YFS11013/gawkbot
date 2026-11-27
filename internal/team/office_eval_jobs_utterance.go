@@ -91,13 +91,11 @@ func evalJobUtteranceRouting(fx *officeEvalFixture, r *OfficeEvalReport) error {
 		return err
 	}
 	// Exact FE payload: web/src/api/tasks.ts updateTaskStatus with
-	// overrideReason — the reason rides override_reason (and the FE also
-	// mirrors it into memory_workflow_override_reason); details is ABSENT.
+	// overrideReason — the reason rides override_reason; details is ABSENT.
 	rcStatus, rcBody, err := client.postJSON("/tasks", map[string]any{
 		"action": "request_changes", "id": taskA.ID, "channel": "general",
-		"created_by":                      "human",
-		"memory_workflow_override_reason": rcText,
-		"override_reason":                 rcText,
+		"created_by":      "human",
+		"override_reason": rcText,
 	})
 	if err != nil {
 		return err

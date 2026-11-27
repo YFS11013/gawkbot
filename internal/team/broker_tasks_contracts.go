@@ -79,11 +79,8 @@ type TaskPostRequest struct {
 	// office otherwise redoes delivered work (NEX-100/102 → NEX-148/150). Set
 	// this only for work that is genuinely new and merely shares the title —
 	// the normal answer is to reopen the delivered task instead.
-	AllowDuplicate               bool   `json:"allow_duplicate,omitempty"`
-	MemoryWorkflowOverride       bool   `json:"memory_workflow_override"`
-	MemoryWorkflowOverrideActor  string `json:"memory_workflow_override_actor"`
-	MemoryWorkflowOverrideReason string `json:"memory_workflow_override_reason"`
-	OverrideReason               string `json:"override_reason"`
+	AllowDuplicate bool   `json:"allow_duplicate,omitempty"`
+	OverrideReason string `json:"override_reason"`
 }
 
 type TaskAckRequest struct {

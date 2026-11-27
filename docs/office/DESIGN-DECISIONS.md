@@ -1124,6 +1124,18 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.44 memory workflow 是非阻断证据，不是完成门（2026-11-27）
+
+**问题**：memory workflow 只对 process-research 与少量 research 关键词任务 `Required=true`，且只在 `/tasks → MutateTask → done` 这一条路径强制执行；decision approve 与 lifecycle transition 会绕过。生产 17 个任务中仅 2 个 required，二者都已 `done` 但 workflow 仍 `pending`。真实日志还记录过 lookup 空命中、capture/promote 已做，仍被完成门挡住，而 MCP 没有 override 入参。
+
+**决定**：移除完成阻断与 `memory_workflow_override*` 写入口，不把三步无条件自动置为 satisfied。保留 `memory_workflow` 状态、`/tasks/memory-workflow` 记录、reconciler、context health 与历史 override 的只读展示。任务完成仍由 artifact existence、verification、hollow-completion 与 human-review 等独立门约束。
+
+**边界**：这是“删除名不副实的完成门”，不是删除记忆系统。未来若要恢复硬门，先统一所有 terminal chokepoint，再定义零命中 lookup、pending promotion、显式 skip 的合法状态，并接入真实 retrieval/write/promotion 事件；不能靠写 completion 时合成证据。
+
+**回归**：`TestBrokerMemoryWorkflowDoesNotBlockCompletion` 创建 required+pending 任务，直接完成并断言 `done` 后 evidence 仍为 `pending`；历史 override JSON round-trip 保留。Web 请求改回只发通用 `override_reason`，不再发送 memory override 字段。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

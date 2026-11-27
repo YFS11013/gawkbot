@@ -68,16 +68,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-### 19. Premise #3 closure design pass: memory workflow gate auto-satisfaction or removal
-
-**What:** Decide whether the memory workflow gate should be auto-satisfied deterministically or removed once notebook/wiki writes are reliable.
-
-**Current evidence:** `internal/team/memory_workflow.go:193-226,532-546` still limits the required gate to `process_research` and prior-context research tasks. `docs/specs/notebook-wiki-promise-pr8-memory-workflow-gate.md:3-7` remains a design-only spec.
-
-**Trigger to revisit:** When the notebook/wiki write path is stable enough to observe real usage, or before expanding the gate to all tasks.
-
----
-
 ## Deferred
 
 Items with known fixes but out of scope for the current branch. Each names the trigger that would unblock revisiting it.
@@ -109,3 +99,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **20 (event-log migration).** Obsolete. The per-event notebook auto-writer was removed (`internal/team/broker.go:1081-1105`) and replaced by verified-task learning distillation (`internal/team/task_distill.go:3-15`); the proposed `.events.jsonl` migration no longer applies.
 - **20 (approval tests). requireTeamActionApproval terminal branches:** Completed. `approvalWaiter` isolates timeout/poll/audit timing; `internal/teammcp/actions_approval_test.go` covers timeout, reject, cancel, and approve with deterministic short timers (`internal/teammcp/actions.go:83-170`).
 - **19 (duplicate in old list). BLOCKING badge WCAG AA in nex-dark:** Completed. Remeasured `.badge-yellow` at 4.278:1; `nex-dark` now uses `--warning-300` for 8.998:1. Regression parses the real theme/rule declarations in `web/src/lib/badgeContrast.test.ts`; Chromium computed-style verification matches.
+- **19. Premise #3 closure design pass:** Completed by removing completion enforcement, not by synthesizing satisfaction. Memory workflow remains non-blocking evidence; the override write path is removed and historical override JSON stays readable. Regression: `TestBrokerMemoryWorkflowDoesNotBlockCompletion` preserves `pending` evidence on a `done` task.

@@ -712,6 +712,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### memory workflow 完成门收口（2026-11-27，已修，待部署）
+
+- 证据：生产 17 个任务仅 2 个 required，且均 `done/pending`；完成门只有一个 caller，其他 terminal 路径绕过；真实日志记录过 lookup 空命中、capture/promote 已做仍被挡，MCP 无 override。
+- 决定：移除完成阻断和 override 写入口，不自动合成 satisfied；保留 memory workflow 记录、reconciler、context health 与历史 override 只读兼容。
+- 定向回归通过：Go `MemoryWorkflow|MutateTaskRequestChangesFallsBackToOverrideReason`；Web `tasks.test.ts` 10/10 与 typecheck。根 TODOS #19 已移入 Closed。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。

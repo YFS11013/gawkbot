@@ -1,11 +1,17 @@
 # PR 8 Design Pass — Memory Workflow Gate (TODO #19)
 
-## Status
-- Track: notebook-wiki-promise series (PR 8 of 8)
-- Type: Design pass, not implementation
-- Author: Najmuzzaman Mohammad
-- Date: 2026-05-06
+- Status: Superseded / closed by §9.44 on 2026-11-27
+- Type: Historical design pass; implementation below was not adopted
+- Decision: Memory workflow is non-blocking evidence. The later completion gate and override write path were removed; recording and historical reads remain.
 - Supersedes: original "5-line filter removal" framing in `~/.gstack/projects/nex-crm-wuphf/najmuzzaman-main-design-20260505-131620-notebook-wiki-promise.md` (Build Order row for PR 8)
+
+---
+
+## Closure (2026-11-27)
+
+The proposed universal gate was not implemented. A later narrow completion gate proved inconsistent: it only ran on `/tasks → MutateTask → done`, other terminal paths bypassed it, production tasks could be `done` while memory workflow stayed `pending`, and MCP callers had no override input. Zero-hit lookups and pending promotions also cannot honestly be auto-satisfied.
+
+The shipped decision is to remove completion enforcement and the `memory_workflow_override*` write fields while retaining lookup/capture/promote evidence, reconciliation, `context_health`, and read-only compatibility for historical overrides. The text below is preserved as design history, not current runtime behavior.
 
 ---
 
@@ -218,7 +224,7 @@ All new tests live in `internal/team/` following the existing table-driven Go te
 - **LLM-gated capture classifier.** PR 8 uses the notebook write itself as the capture signal; there is no LLM call to judge whether a tool result is "worth capturing." A future pass can add a classifier that gates the `captureSignalCh` send on a lightweight LLM quality check.
 - **Per-tool whitelist for capture.** Every successful notebook write triggers a capture signal regardless of which MCP tool caused the bot's turn. Start with this wide coverage; tune based on production signal-to-noise (the same metric TODO #18 will surface).
 - **Cross-bot lookup.** The lookup hook in `handleNotebookSearch` covers searches within the calling bot's own shelf. Cross-bot lookup (bot A searching bot B's shelf) is what PR 5's channel intent classifier handles on the demand side. PR 8's lookup hook applies to any `notebook_search` call regardless of whose shelf is searched — the `task_id` threading is agnostic to scope. Cross-bot lookup satisfaction therefore falls out for free as long as the calling bot passes `task_id`.
-- **`MemoryWorkflowStatusSatisfied` as a task-completion gate.** Today, a task's `done` status does not block on `MemoryWorkflow.Status`. PR 8 does not change this. A future enforcement pass can add a pre-completion check that refuses a `done` transition if `MemoryWorkflow.Status != satisfied` (with an override escape hatch via `MemoryWorkflowOverride`).
+- **Memory-workflow completion enforcement was added later, then removed on 2026-11-27.** `MemoryWorkflow.Status` is non-blocking evidence; see §9.44 and the Closure section above.
 
 ---
 

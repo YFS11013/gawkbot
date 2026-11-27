@@ -1728,20 +1728,6 @@ func (b *Broker) MutateTask(body TaskPostRequest) (TaskResponse, error) {
 				)
 			}
 		}
-		if strings.EqualFold(strings.TrimSpace(task.status), "done") {
-			overrideActor := strings.TrimSpace(body.MemoryWorkflowOverrideActor)
-			if overrideActor == "" {
-				overrideActor = actor
-			}
-			overrideReason := strings.TrimSpace(body.MemoryWorkflowOverrideReason)
-			if overrideReason == "" {
-				overrideReason = strings.TrimSpace(body.OverrideReason)
-			}
-			if err := applyMemoryWorkflowCompletionGate(task, overrideActor, overrideReason, body.MemoryWorkflowOverride, now); err != nil {
-				rollbackTask()
-				return TaskResponse{}, taskMutationError(TaskMutationConflict, err.Error(), err)
-			}
-		}
 		b.ensureTaskOwnerChannelMembershipLocked(taskChannel, task.Owner)
 		b.queueTaskBehindActiveOwnerLaneLocked(task)
 		task.UpdatedAt = now

@@ -404,9 +404,6 @@ export type TaskStatusAction =
   | "archive";
 
 export interface UpdateTaskStatusOptions {
-  memoryWorkflowOverride?: boolean;
-  memoryWorkflowOverrideActor?: string;
-  memoryWorkflowOverrideReason?: string;
   overrideReason?: string;
   /**
    * Delivery for a complete/approve. The broker refuses a done transition
@@ -435,17 +432,8 @@ export function updateTaskStatus(
   // authorizes against the task's own channel.
   const trimmedChannel = channel.trim();
   if (trimmedChannel) body.channel = trimmedChannel;
-  if (options?.memoryWorkflowOverride) {
-    body.memory_workflow_override = true;
-    body.memory_workflow_override_actor =
-      options.memoryWorkflowOverrideActor || actor;
-  }
-  const overrideReason =
-    options?.memoryWorkflowOverrideReason || options?.overrideReason;
-  if (overrideReason) {
-    body.memory_workflow_override_reason = overrideReason;
-    body.override_reason = overrideReason;
-  }
+  const overrideReason = options?.overrideReason;
+  if (overrideReason) body.override_reason = overrideReason;
   const artifactPath = options?.artifactPath?.trim();
   if (artifactPath) body.artifact_path = artifactPath;
   if (options?.verification) {

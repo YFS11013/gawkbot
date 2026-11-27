@@ -22,6 +22,11 @@ func TestMemoryWorkflowJSONRoundTrip(t *testing.T) {
 			Status:            MemoryWorkflowStatusPending,
 			RequirementReason: "research task asks for prior organizational context",
 			RequiredSteps:     []MemoryWorkflowStep{MemoryWorkflowStepLookup, MemoryWorkflowStepCapture, MemoryWorkflowStepPromote},
+			Override: &MemoryWorkflowOverride{
+				Actor:     "human",
+				Reason:    "Accepted missing memory evidence before the completion gate was removed.",
+				Timestamp: "2026-04-30T10:03:00Z",
+			},
 			Lookup: MemoryWorkflowStepState{
 				Required:    true,
 				Status:      MemoryWorkflowStepStatusSatisfied,
@@ -60,6 +65,9 @@ func TestMemoryWorkflowJSONRoundTrip(t *testing.T) {
 	}
 	if decoded.MemoryWorkflow == nil || !decoded.MemoryWorkflow.Required {
 		t.Fatalf("workflow did not round trip: %+v", decoded.MemoryWorkflow)
+	}
+	if decoded.MemoryWorkflow.Override == nil || decoded.MemoryWorkflow.Override.Actor != "human" || decoded.MemoryWorkflow.Override.Reason == "" {
+		t.Fatalf("historical override did not round trip: %+v", decoded.MemoryWorkflow.Override)
 	}
 	got := decoded.MemoryWorkflow.Citations[0]
 	if got.Backend != "markdown" || got.Source != "notebook" || got.Path != "agents/pm/notebook/onboarding.md" {
@@ -227,9 +235,6 @@ func TestMemoryWorkflowLookupRequiresCitationEvidence(t *testing.T) {
 	if task.MemoryWorkflow.Lookup.Status != MemoryWorkflowStepStatusPending || task.MemoryWorkflow.Lookup.CompletedAt != "" {
 		t.Fatalf("zero-hit lookup must not satisfy the gate, got %+v", task.MemoryWorkflow.Lookup)
 	}
-	if taskMemoryWorkflowReady(task) {
-		t.Fatalf("zero-hit lookup should not make workflow ready: %+v", task.MemoryWorkflow)
-	}
 	if recordMemoryWorkflowLookup(task, "pm", "prior onboarding", nil, "2026-04-30T10:02:00Z") {
 		t.Fatal("duplicate zero-hit lookup should be idempotent")
 	}
@@ -318,32 +323,5 @@ func TestMemoryWorkflowMissingArtifactsReopenCompletedSteps(t *testing.T) {
 	}
 	if task.MemoryWorkflow.Status != MemoryWorkflowStatusPending {
 		t.Fatalf("missing durable artifacts should make workflow pending, got %+v", task.MemoryWorkflow)
-	}
-}
-
-func TestMemoryWorkflowCompletionGateAndOverride(t *testing.T) {
-	task := &teamTask{
-		ID:        "task-1",
-		TaskType:  "research",
-		Title:     "Research prior context for onboarding",
-		status:    "in_progress",
-		CreatedAt: "2026-04-30T10:00:00Z",
-		UpdatedAt: "2026-04-30T10:00:00Z",
-	}
-	syncTaskMemoryWorkflow(task, "2026-04-30T10:00:00Z")
-
-	err := applyMemoryWorkflowCompletionGate(task, "cos", "", false, "2026-04-30T10:04:00Z")
-	if err == nil || !strings.Contains(err.Error(), "memory workflow incomplete") {
-		t.Fatalf("expected incomplete workflow error, got %v", err)
-	}
-
-	if err := applyMemoryWorkflowCompletionGate(task, "cos", "Human accepted missing memory evidence", true, "2026-04-30T10:05:00Z"); err != nil {
-		t.Fatalf("override should allow completion: %v", err)
-	}
-	if task.MemoryWorkflow.Status != MemoryWorkflowStatusOverridden || task.MemoryWorkflow.Override == nil {
-		t.Fatalf("expected override state, got %+v", task.MemoryWorkflow)
-	}
-	if task.MemoryWorkflow.Override.Actor != "cos" || task.MemoryWorkflow.Override.Reason == "" || task.MemoryWorkflow.Override.Timestamp != "2026-04-30T10:05:00Z" {
-		t.Fatalf("override metadata missing: %+v", task.MemoryWorkflow.Override)
 	}
 }

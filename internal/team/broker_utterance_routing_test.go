@@ -52,7 +52,6 @@ func TestMutateTaskRequestChangesFallsBackToOverrideReason(t *testing.T) {
 	if _, err := b.MutateTask(TaskPostRequest{
 		Action: "request_changes", ID: "task-rc-1", Channel: "team",
 		CreatedBy: "human", OverrideReason: text,
-		MemoryWorkflowOverrideReason: text,
 	}); err != nil {
 		t.Fatalf("request_changes: %v", err)
 	}
