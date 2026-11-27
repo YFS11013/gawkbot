@@ -1158,6 +1158,18 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.47 Staleness 徽标放目录，不放自读后的文章页（2026-11-27）
+
+**问题**：`fetchArticle` 固定带 `reader=web`，broker 在返回文章 stats 前已追加一次人类阅读；文章页再用这些 stats 渲染 staleness，人的打开动作会把“bots only / 7d+ / 30d+”状态清掉，形成 catch-22。
+
+**决定**：提取共享 `StalenessIndicator`，只在 `/wiki/catalog` 驱动的 WikiHome 最近列表、audit path 列表和分类目录展示；这些页面只读 stats，不追加 read event。删除文章页 staleness 展示，保留 compress/synthesis 状态徽标。修正组件 `wk-staleness-bots-only` 与 CSS `.wk-staleness-agents-only` 的类名不一致。
+
+**边界**：不新增 `stats_only` 文章模式，也不改 read tracking 语义；目录仍显示打开前的真实状态，打开文章后状态按现有规则更新。徽标优先级保持 bots-only > 30d+ > 7d+。
+
+**回归**：共享组件阈值与 bots-only priority；WikiHome fallback/audit 列表在不导航时显示；分类目录显示；文章页即使 mock 了 stale stats 也不显示。Storybook Chromium 暗色主题实测三类徽标和布局。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

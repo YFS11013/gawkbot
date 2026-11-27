@@ -2710,7 +2710,8 @@
   justify-content: center;
 }
 
-/* Staleness indicator — shown below the byline */
+/* Staleness indicator — catalog/read-state badges. Article pages do not show
+   it because opening an article records the human read before render. */
 .wk-staleness-badge {
   display: inline-flex;
   align-items: center;
@@ -4083,6 +4084,17 @@
   font-family: var(--wk-mono);
   font-size: 11px;
 }
+.wk-home-recent-title,
+.wk-home-recent-path-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wk-home-recent-title .wk-staleness-badge,
+.wk-home-recent-path-row .wk-staleness-badge {
+  margin-bottom: 0;
+}
 
 /* ─── Category index pages ─── */
 .wk-category-page {
@@ -4122,4 +4134,14 @@
 .wk-category-letter li {
   padding: 3px 0;
   break-inside: avoid;
+}
+.wk-category-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wk-category-entry .wk-staleness-badge {
+  margin-bottom: 0;
+  flex-shrink: 0;
 }

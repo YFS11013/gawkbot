@@ -59,9 +59,6 @@ import WikiMaintenanceAssistant from "./WikiMaintenanceAssistant";
 import { CollapsedPanelRail, PanelCollapseButton } from "./WikiPanelChrome";
 import { categoryPath } from "./wikiPaths";
 
-const STALENESS_STALE_DAYS = 30;
-const STALENESS_AGING_DAYS = 7;
-
 /**
  * If the article fetch has not resolved within this window we treat the
  * loader as stalled and surface a retry-able error state. Picked to be
@@ -70,49 +67,6 @@ const STALENESS_AGING_DAYS = 7;
  * permanent "Loading article…" placeholder.
  */
 export const WIKI_ARTICLE_FETCH_TIMEOUT_MS = 5_000;
-
-// StalenessIndicator shows a small badge when an article has not been accessed
-// by anyone (human or bot) in a while. "Bots only" signals an article
-// actively used for context but never opened by a human.
-function StalenessIndicator({ article }: { article: WikiArticleT }) {
-  const days_unread = article.days_unread ?? 0;
-  const human_read_count = article.human_read_count ?? 0;
-  const agent_read_count = article.agent_read_count ?? 0;
-  if (agent_read_count > 0 && human_read_count === 0) {
-    return (
-      <span
-        className="wk-staleness-badge wk-staleness-bots-only"
-        role="status"
-        aria-label="Article accessed by bots only — never opened by a human"
-      >
-        bots only
-      </span>
-    );
-  }
-  if (days_unread >= STALENESS_STALE_DAYS) {
-    return (
-      <span
-        className="wk-staleness-badge wk-staleness-stale"
-        role="status"
-        aria-label={`Article not read in ${days_unread} days`}
-      >
-        unread 30d+
-      </span>
-    );
-  }
-  if (days_unread >= STALENESS_AGING_DAYS) {
-    return (
-      <span
-        className="wk-staleness-badge wk-staleness-aging"
-        role="status"
-        aria-label={`Article not read in ${days_unread} days`}
-      >
-        unread 7d+
-      </span>
-    );
-  }
-  return null;
-}
 
 // CompressButton triggers POST /wiki/compress and surfaces the queued vs.
 // already-compressing states inline. The button is shown when an article is
@@ -922,7 +876,6 @@ function ArticleBreadcrumb({
 function ArticleBadges({ article }: { article: WikiArticleT }) {
   return (
     <>
-      <StalenessIndicator article={article} />
       <CompressButton
         key={article.path}
         articlePath={article.path}

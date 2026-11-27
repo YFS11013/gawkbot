@@ -48,20 +48,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-## Deferred
-
-Items with known fixes but out of scope for the current branch. Each names the trigger that would unblock revisiting it.
-
-### 17. Staleness badges need catalog card rendering (article view has a catch-22)
-
-**What:** `StalenessIndicator` is rendered in `WikiArticle.tsx`, but `fetchArticle` sends `&reader=web` and records a human read before the component renders. A human therefore cannot see the unread/bots-only badge in the browser because their own page view clears the state.
-
-**Fix:** Render the badge on wiki catalog cards where browsing does not trigger a read, or add a `stats_only=1` mode to `BuildArticle` that returns stored stats without appending a read event.
-
-**Trigger to revisit:** Next wiki catalog UI pass, or a user report that staleness badges never appear.
-
----
-
 ## Closed
 
 - **4. Two-step create + onboard:** Completed. `CreateWorkspaceModal` always submits `from_scratch: true`, then navigates to the new workspace's `/onboarding?skip_identity=1` URL (`web/src/components/workspaces/CreateWorkspaceModal.tsx:122-129,179-186`).
@@ -82,3 +68,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **19. Premise #3 closure design pass:** Completed by removing completion enforcement, not by synthesizing satisfaction. Memory workflow remains non-blocking evidence; the override write path is removed and historical override JSON stays readable. Regression: `TestBrokerMemoryWorkflowDoesNotBlockCompletion` preserves `pending` evidence on a `done` task.
 - **2. Broker auth retention:** Completed by decision. Keep bearer-token auth for the current single-user, loopback-only broker. It is a local capability boundary, not user identity. Revisit before any non-loopback, hosted, or multi-user deployment; do not relax token delivery or Host/RemoteAddr guards in the meantime.
 - **18. Wiki worker queue observability:** Completed. All production queue submissions now pass through one instrumented enqueue point; `/health.wiki_queue` exposes depth/capacity, enqueued/processed, saturated/timed_out/canceled, last/max wait, and an 80% warning. The 64-entry buffer and fail-fast/no-hidden-retry behavior are unchanged. Regressions cover 80% warning/reset, saturation, timeout vs cancellation, and wait timing.
+- **17. Staleness badge catalog rendering:** Completed. Extracted `StalenessIndicator` and moved read-state badges to WikiHome/category catalog entries, which do not append reads. Removed the article-page badge that was cleared by its own `reader=web` fetch, and fixed the `agents-only` CSS class mismatch. Regressions cover badge thresholds, catalog placement without navigation, and article-page absence.

@@ -10,6 +10,7 @@ import {
 import { formatBotName } from "../../lib/botName";
 import { formatRelativeTime, pluralize } from "../../lib/format";
 import NewArticleModal from "./NewArticleModal";
+import StalenessIndicator from "./StalenessIndicator";
 import { categoryLabel } from "./WikiCategoryPage";
 
 /**
@@ -93,6 +94,10 @@ export default function WikiHome({
   const suggestions = useMemo(
     () => suggestTitles(catalog, query),
     [catalog, query],
+  );
+  const catalogByPath = useMemo(
+    () => new Map(catalog.map((entry) => [entry.path, entry])),
+    [catalog],
   );
 
   // Recently updated articles from the catalog — the fallback "recent
@@ -243,19 +248,26 @@ export default function WikiHome({
                     {formatBotName(entry.author_slug)} ·{" "}
                     {safeRelative(entry.timestamp)}
                   </span>
-                  {entry.paths.slice(0, 3).map((p) => (
-                    <a
-                      key={p}
-                      className="wk-home-recent-path"
-                      href={`#/wiki/${encodeURI(p)}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onNavigate(p);
-                      }}
-                    >
-                      {p}
-                    </a>
-                  ))}
+                  {entry.paths.slice(0, 3).map((p) => {
+                    const article = catalogByPath.get(p);
+                    return (
+                      <div key={p} className="wk-home-recent-path-row">
+                        <a
+                          className="wk-home-recent-path"
+                          href={`#/wiki/${encodeURI(p)}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onNavigate(p);
+                          }}
+                        >
+                          {p}
+                        </a>
+                        {article ? (
+                          <StalenessIndicator article={article} />
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </li>
               ))}
             </ul>
@@ -263,15 +275,18 @@ export default function WikiHome({
             <ul className="wk-home-recent">
               {recentArticles.map((entry) => (
                 <li key={entry.path}>
-                  <a
-                    href={`#/wiki/${encodeURI(entry.path)}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate(entry.path);
-                    }}
-                  >
-                    {entry.title}
-                  </a>
+                  <div className="wk-home-recent-title">
+                    <a
+                      href={`#/wiki/${encodeURI(entry.path)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate(entry.path);
+                      }}
+                    >
+                      {entry.title}
+                    </a>
+                    <StalenessIndicator article={entry} />
+                  </div>
                   <span className="wk-home-recent-meta">
                     {formatBotName(entry.author_slug)} ·{" "}
                     {safeRelative(entry.last_edited_ts)}

@@ -18,6 +18,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "eng",
     last_edited_ts: "2026-06-10T12:00:00Z",
     group: "companies",
+    agent_read_count: 2,
+    human_read_count: 0,
+    days_unread: 0,
   },
   {
     path: "team/people/eng.md",
@@ -25,6 +28,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T12:00:00Z",
     group: "people",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 45,
   },
   {
     path: "team/playbooks/renewal.md",
@@ -32,6 +38,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "eng",
     last_edited_ts: "2026-06-08T12:00:00Z",
     group: "playbooks",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 14,
   },
 ];
 
@@ -106,6 +115,16 @@ describe("<WikiHome>", () => {
     expect(recent).toHaveTextContent("Acme Corp");
     expect(recent).toHaveTextContent("Renewal Playbook");
   });
+  it("shows staleness badges from catalog stats without opening an article", () => {
+    const onNavigate = vi.fn();
+    render(
+      <WikiHome catalog={CATALOG} onNavigate={onNavigate} recentChanges={[]} />,
+    );
+    expect(screen.getByText("bots only")).toBeInTheDocument();
+    expect(screen.getByText("unread 30d+")).toBeInTheDocument();
+    expect(screen.getByText("unread 7d+")).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
 
   it("renders audit-log entries as recent changes when present", () => {
     render(
@@ -124,6 +143,7 @@ describe("<WikiHome>", () => {
       />,
     );
     expect(screen.getByText("wiki: update acme article")).toBeInTheDocument();
+    expect(screen.getByText("bots only")).toBeInTheDocument();
   });
 
   it("offers a New page action from the overview", () => {

@@ -24,6 +24,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T12:00:00Z",
     group: "people",
+    agent_read_count: name === "Zoe" ? 2 : 0,
+    human_read_count: name === "Zoe" ? 0 : 1,
+    days_unread: name === "Eng" ? 45 : name === "Ana" ? 14 : 3,
   })),
   {
     path: "team/companies/acme-corp.md",

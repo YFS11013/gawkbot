@@ -11,6 +11,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T12:00:00Z",
     group: "people",
+    agent_read_count: 2,
+    human_read_count: 0,
+    days_unread: 0,
   },
   {
     path: "team/people/eng.md",
@@ -18,6 +21,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T12:00:00Z",
     group: "people",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 45,
   },
   {
     path: "team/people/ana.md",
@@ -25,6 +31,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T12:00:00Z",
     group: "people",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 14,
   },
   {
     path: "team/companies/acme-corp.md",
@@ -62,6 +71,20 @@ describe("<WikiCategoryPage>", () => {
     expect(letters).toEqual(["A", "E", "Z"]);
     // Members from another category are excluded.
     expect(screen.queryByText("Acme Corp")).not.toBeInTheDocument();
+  });
+  it("shows staleness badges without navigating to the article", () => {
+    const onNavigate = vi.fn();
+    render(
+      <WikiCategoryPage
+        slug="people"
+        catalog={CATALOG}
+        onNavigate={onNavigate}
+      />,
+    );
+    expect(screen.getByText("bots only")).toBeInTheDocument();
+    expect(screen.getByText("unread 30d+")).toBeInTheDocument();
+    expect(screen.getByText("unread 7d+")).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("navigates to a member article on click", () => {

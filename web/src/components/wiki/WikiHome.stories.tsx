@@ -11,6 +11,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "eng",
     last_edited_ts: "2026-06-10T12:00:00Z",
     group: "companies",
+    agent_read_count: 2,
+    human_read_count: 0,
+    days_unread: 0,
   },
   {
     path: "team/people/eng.md",
@@ -18,6 +21,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "cos",
     last_edited_ts: "2026-06-09T15:30:00Z",
     group: "people",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 45,
   },
   {
     path: "team/people/nazz.md",
@@ -25,6 +31,9 @@ const CATALOG: WikiCatalogEntry[] = [
     author_slug: "pm",
     last_edited_ts: "2026-06-08T09:00:00Z",
     group: "people",
+    agent_read_count: 0,
+    human_read_count: 1,
+    days_unread: 14,
   },
   {
     path: "team/playbooks/acme-renewal.md",

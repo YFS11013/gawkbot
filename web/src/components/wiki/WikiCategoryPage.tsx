@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import type { DiscoveredCategory, WikiCatalogEntry } from "../../api/wiki";
 import { pluralize } from "../../lib/format";
+import StalenessIndicator from "./StalenessIndicator";
 import { categoryPath } from "./wikiPaths";
 
 /**
@@ -173,15 +174,18 @@ export default function WikiCategoryPage({
               <ul>
                 {entries.map((entry) => (
                   <li key={entry.path}>
-                    <a
-                      href={`#/wiki/${encodeURI(entry.path)}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onNavigate(entry.path);
-                      }}
-                    >
-                      {entry.title}
-                    </a>
+                    <div className="wk-category-entry">
+                      <a
+                        href={`#/wiki/${encodeURI(entry.path)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigate(entry.path);
+                        }}
+                      >
+                        {entry.title}
+                      </a>
+                      <StalenessIndicator article={entry} />
+                    </div>
                   </li>
                 ))}
               </ul>

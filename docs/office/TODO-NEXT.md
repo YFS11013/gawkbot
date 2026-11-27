@@ -742,6 +742,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### Staleness badge 目录展示（2026-11-27，已修，待部署）
+
+- 根因：文章 fetch 带 `reader=web`，阅读先落账再返回 stats，文章页徽标被自己的打开动作清掉。
+- 提取共享 `StalenessIndicator`，迁到 WikiHome 最近/audit path 列表与分类目录；目录只读 stats，不触发阅读。文章页不再展示 staleness。
+- 修正 `wk-staleness-bots-only` / `.wk-staleness-agents-only` 类名不一致；阈值优先级不变。
+- 52 个定向测试、typecheck 通过；Storybook Chromium 暗色主题实测三类徽标。根 TODOS #17 已移入 Closed，Deferred 清空。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。
