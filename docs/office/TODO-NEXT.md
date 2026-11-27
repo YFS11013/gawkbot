@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `9ccc2a1` 构建，SHA256 `d8b99fd0…`，2026-11-27 09:52 部署，PID `41920`；回滚 `gawkbot-fix.exe.bak-badge-contrast-20261127` |
+| 当前二进制 | `b4a2cb7` 构建，SHA256 `50b5434c…`，2026-11-27 10:12 部署，PID `62368`；回滚 `gawkbot-fix.exe.bak-memory-gate-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -712,11 +712,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### memory workflow 完成门收口（2026-11-27，已修，待部署）
+### memory workflow 完成门收口（2026-11-27，已修并部署）
 
 - 证据：生产 17 个任务仅 2 个 required，且均 `done/pending`；完成门只有一个 caller，其他 terminal 路径绕过；真实日志记录过 lookup 空命中、capture/promote 已做仍被挡，MCP 无 override。
 - 决定：移除完成阻断和 override 写入口，不自动合成 satisfied；保留 memory workflow 记录、reconciler、context health 与历史 override 只读兼容。
 - 定向回归通过：Go `MemoryWorkflow|MutateTaskRequestChangesFallsBackToOverrideReason`；Web `tasks.test.ts` 10/10 与 typecheck。根 TODOS #19 已移入 Closed。
+- 生产部署 `b4a2cb7`：SHA256 `50b5434c9ce27d8bec0b137b53d148babe59ab70ce15a2714d51e7a86d83b98f`，PID `62368`；回滚 `gawkbot-fix.exe.bak-memory-gate-20261127`。`/health` ok、`DRIFT: none`、真人 `msg-4170` 唤醒 cos `status=ok`。
+- 生产 API 冒烟 `ACMER-4164`：required+pending 任务直接 complete 返回 200，完成后仍为 `done/pending`，未合成 satisfied；任务随后 archived。首次构建早于提交导致漂移门报 1，已从 `b4a2cb7` 重建并重部署，最终漂移归零。
+- 完整 `go test ./internal/team -count=1` 运行 600 秒被测试超时终止，未产出失败断言；改动路径的定向 Go 回归、MCP Context、channelui、Web 10/10、typecheck 与 build 均通过。
 
 ---
 
