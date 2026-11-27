@@ -78,17 +78,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-### 19 (duplicate in old list). BLOCKING badge WCAG AA in nex-dark
-
-**What:** Re-measure the current `.badge-yellow` foreground/background pairing in `nex-dark`; the original `3.35:1` figure is stale because the dark background tokens changed.
-
-**Current evidence:** BLOCKING still uses `.badge-yellow` (`web/src/components/lifecycle/RequestItem.tsx:48-50`); current color bindings are in `web/src/styles/global.css:836-839` and `web/public/themes/nex.css:105-107`, with dark surfaces mixed in `web/public/themes/nex-dark.css:27-28,46-53`.
-
-**Trigger to revisit:** Next theme/token pass or accessibility sweep. Recompute contrast before choosing a fix.
-
----
-
-
 ## Deferred
 
 Items with known fixes but out of scope for the current branch. Each names the trigger that would unblock revisiting it.
@@ -119,3 +108,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **15. SystemSchedulesPanel vi.mock bug:** Obsolete. The referenced test/component no longer exists; the replacement routines UI uses `vi.hoisted` in `web/src/components/apps/RoutinesApp.test.tsx:8-11`.
 - **20 (event-log migration).** Obsolete. The per-event notebook auto-writer was removed (`internal/team/broker.go:1081-1105`) and replaced by verified-task learning distillation (`internal/team/task_distill.go:3-15`); the proposed `.events.jsonl` migration no longer applies.
 - **20 (approval tests). requireTeamActionApproval terminal branches:** Completed. `approvalWaiter` isolates timeout/poll/audit timing; `internal/teammcp/actions_approval_test.go` covers timeout, reject, cancel, and approve with deterministic short timers (`internal/teammcp/actions.go:83-170`).
+- **19 (duplicate in old list). BLOCKING badge WCAG AA in nex-dark:** Completed. Remeasured `.badge-yellow` at 4.278:1; `nex-dark` now uses `--warning-300` for 8.998:1. Regression parses the real theme/rule declarations in `web/src/lib/badgeContrast.test.ts`; Chromium computed-style verification matches.

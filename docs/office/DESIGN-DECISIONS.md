@@ -1114,6 +1114,14 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 **完成参数边界（2026-11-27）**：`artifact_paths` 是定义期授权集合，不是完成参数。J33 的模型在 `complete` 传该字段，MCP 此前静默忽略，随后因缺主 `artifact_path` 吃 DoD 409。现在 `complete`/`approve` 带 `artifact_paths` 立即拒绝并指明应传 `artifact_path`；schema 同步标记 define/create-only，避免同一错误继续浪费模型轮次。`5f2f3bd` 已于 2026-11-27 08:58 部署生产，真实 `mcp-team` stdio 探针验证该错误路径，`DRIFT: none`，真人唤醒通过。
 
+### 9.43 nex-dark 警告徽标使用亮色 ink，不修改全局警告色（2026-11-27）
+
+**问题**：BLOCKING 复用 `.badge-yellow`。暗色主题把背景改为 `warning-400` 14% 混入 `bg-card` 后，原 `warning-400` 文字只有 4.278:1，低于 12px 文本的 WCAG AA 4.5:1。
+
+**决定**：只在 `nex-dark` 覆盖 `.badge-yellow` 的 `color` 为 `--warning-300`，实测 8.998:1；背景与其他主题不变。避免把全局 `--warning-400` 改亮，因为该 token 还用于非徽标表面。
+
+**回归**：`web/src/lib/badgeContrast.test.ts` 从实际 CSS 解析变量、`color-mix` 和最终徽标声明并计算对比度；Storybook Chromium computed style 复核为 `rgb(255, 182, 71)` on `rgb(48, 31, 27)`。
+
 ---
 
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）

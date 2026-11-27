@@ -702,6 +702,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### nex-dark BLOCKING badge 对比度（2026-11-27，已修，待部署）
+
+- 复测 `.badge-yellow` 为 4.278:1，低于普通文本 AA 4.5:1；旧 3.35:1 已失效。
+- `nex-dark` 仅将徽标文字改为 `--warning-300`，背景不变，实测 8.998:1；不全局改警告色。
+- 回归从实际 CSS 计算最终颜色；17 个定向测试、typecheck、前端 build 通过，Storybook Chromium 实测一致。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。

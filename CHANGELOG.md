@@ -6,6 +6,8 @@ All notable changes to WUPHF will be documented in this file.
 
 ### Fixed
 
+- The Dark theme's warning badges now meet WCAG AA for normal text. `nex-dark .badge-yellow` previously resolved to 4.278:1; it now uses the lighter `--warning-300` ink for 8.998:1 while keeping the dark warning surface. A regression derives both colors from the shipped CSS and fails below 4.5:1; Storybook/Chromium computed styles confirm the rendered pair.
+
 - External-action approval timeout, rejection, and cancellation paths now have deterministic unit coverage. `approvalWaiter` isolates polling, timing, and audit callbacks so tests do not wait 30 minutes or require a live broker; the production gate keeps the same request, timeout, audit, and error behavior. Tests: `TestApprovalWaiterTimeout`, `TestApprovalWaiterReject`, `TestApprovalWaiterCancel`, `TestApprovalWaiterApprove`.
 
 - The task detail rail now shows every delivered file, not only the legacy primary `artifact`. The web `Task` wire type reads `artifacts[]`, falls back to `artifact` for older tasks, deduplicates paths, marks the primary file, and links wiki paths to their canonical article. Component and document-normalization regressions cover multi-file, legacy, duplicate, and non-wiki artifact cases; the rendered task detail and link navigation were verified in Chromium.

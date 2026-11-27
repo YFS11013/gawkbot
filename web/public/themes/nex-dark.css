@@ -129,6 +129,13 @@ html[data-theme="nex-dark"] {
   --syntax-bool: #f0a8c8;
 }
 
+/* The light warning ink (#ce6b09) is 4.278:1 on the dark warning tint,
+   below AA for the 12px badge text. The -300 stop is the same hue at
+   8.998:1 and stays readable without changing the badge surface. */
+html[data-theme="nex-dark"] .badge-yellow {
+  color: var(--warning-300);
+}
+
 /* ── Task status badges — light pastel chips don't survive on dark surface ── */
 html[data-theme="nex-dark"] .task-detail-status-badge.status-done {
   background: rgba(47, 170, 100, 0.14);
