@@ -74,6 +74,10 @@ export interface TaskDocument {
   verificationResult?: TaskVerificationResult;
   /** Structured intake contract (R4). Absent until the CEO/human defines. */
   definition?: TaskDefinitionShape;
+  /** Primary delivered-artifact reference (legacy single-file field). */
+  artifact?: string;
+  /** Every published artifact path; falls back to artifact for legacy tasks. */
+  artifacts?: string[];
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -260,6 +264,28 @@ function resolveTaskChannel(
   );
 }
 
+function resolveTaskArtifacts(
+  packet: Record<string, unknown>,
+  taskRecord: Record<string, unknown> | undefined,
+  taskHint?: Task,
+): Pick<TaskDocument, "artifact" | "artifacts"> {
+  const artifact =
+    resolveAliasedField(packet, taskRecord, "artifact", "artifact") ??
+    taskHint?.artifact;
+  const published = [
+    ...stringArray(taskRecord?.artifacts ?? packet.artifacts),
+    ...(taskHint?.artifacts ?? []),
+  ];
+  if (artifact) published.push(artifact);
+  const artifacts = [
+    ...new Set(published.map((path) => path.trim()).filter(Boolean)),
+  ];
+  return {
+    artifact,
+    artifacts: artifacts.length > 0 ? artifacts : undefined,
+  };
+}
+
 /** Normalize the raw API response into a clean TaskDocument. */
 export function normalizeTaskDocument(
   raw: unknown,
@@ -312,6 +338,11 @@ export function normalizeTaskDocument(
   const definition =
     normalizeTaskDefinition(taskRecord?.definition ?? r.definition) ??
     taskHint?.definition;
+  const { artifact: primaryArtifact, artifacts } = resolveTaskArtifacts(
+    r,
+    taskRecord,
+    taskHint,
+  );
 
   return {
     taskId,
@@ -332,6 +363,8 @@ export function normalizeTaskDocument(
     verification,
     verificationResult,
     definition,
+    artifact: primaryArtifact,
+    artifacts,
   };
 }
 
@@ -800,6 +833,8 @@ export function TaskDocument({ taskId, initialDocument }: TaskDocumentProps) {
             showSubTasks={!doc.parentTaskId}
             verification={doc.verification}
             definition={doc.definition}
+            artifact={doc.artifact}
+            artifacts={doc.artifacts}
             ownerSlug={doc.ownerSlug}
           />
         </div>

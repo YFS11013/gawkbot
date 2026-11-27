@@ -208,6 +208,8 @@ export interface Task {
    * `definition` cannot reach done until this is set.
    */
   artifact?: string;
+  /** Every wiki path this task has published, in publication order. */
+  artifacts?: string[];
 }
 
 /**

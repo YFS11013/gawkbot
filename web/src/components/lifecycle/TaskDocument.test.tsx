@@ -189,6 +189,20 @@ describe("<TaskDocument>", () => {
     // is suppressed off the drafting state.
     expect(row.querySelector("[data-testid='start-parked']")).toBeNull();
   });
+  it("shows every delivered file in the task details rail", () => {
+    renderDoc({
+      ...BASE_DOC,
+      artifact: "team/reviews/internal.md",
+      artifacts: ["team/reviews/internal.md", "team/reviews/public.md"],
+    });
+    expect(screen.getByTestId("task-artifacts")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "team/reviews/internal.md" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "team/reviews/public.md" }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("normalizeTaskDocument", () => {
@@ -302,6 +316,30 @@ describe("normalizeTaskDocument", () => {
     });
 
     expect(doc.definition).toBeUndefined();
+  });
+  it("normalizes the complete artifact list and legacy singular fallback", () => {
+    const multi = normalizeTaskDocument({
+      taskId: "task-multi",
+      task: {
+        id: "task-multi",
+        artifact: "team/reviews/internal.md",
+        artifacts: ["team/reviews/internal.md", "team/reviews/public.md"],
+      },
+    });
+    expect(multi.artifact).toBe("team/reviews/internal.md");
+    expect(multi.artifacts).toEqual([
+      "team/reviews/internal.md",
+      "team/reviews/public.md",
+    ]);
+
+    const legacy = normalizeTaskDocument({
+      taskId: "task-legacy",
+      task: {
+        id: "task-legacy",
+        artifact: "team/emails/legacy.md",
+      },
+    });
+    expect(legacy.artifacts).toEqual(["team/emails/legacy.md"]);
   });
 });
 

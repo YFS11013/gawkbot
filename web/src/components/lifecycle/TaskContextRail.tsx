@@ -5,6 +5,7 @@ import { TaskActivity } from "../apps/TaskActivity";
 import { ChannelParticipants } from "../messages/ChannelParticipants";
 import { SubTasksList } from "./SubTasksList";
 import { TaskActivityFeed } from "./TaskActivityFeed";
+import { TaskArtifactsView } from "./TaskArtifactsView";
 import { TaskDefinitionView } from "./TaskDefinitionView";
 import { TaskDescription } from "./TaskDescription";
 
@@ -19,6 +20,10 @@ interface TaskContextRailProps {
   verification?: TaskVerification;
   /** Structured intake contract (R4); leads the Details section. */
   definition?: TaskDefinition;
+  /** Primary legacy artifact reference. */
+  artifact?: string;
+  /** Complete published-artifact list. */
+  artifacts?: string[];
   /**
    * The task's owner bot. Drives the live "Task activity" feed (what the
    * bot is doing right now). Null/unstaffed renders no feed.
@@ -81,6 +86,8 @@ export function TaskContextRail({
   showSubTasks,
   verification,
   definition,
+  artifact,
+  artifacts,
   ownerSlug,
 }: TaskContextRailProps) {
   const hasCheck = Boolean(verification && verification.kind !== "none");
@@ -107,6 +114,7 @@ export function TaskContextRail({
         testId="task-rail-details"
       >
         {definition ? <TaskDefinitionView definition={definition} /> : null}
+        <TaskArtifactsView artifact={artifact} artifacts={artifacts} />
         {hasCheck && verification ? (
           <div
             className="task-verification-dod"

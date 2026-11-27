@@ -6,6 +6,8 @@ All notable changes to WUPHF will be documented in this file.
 
 ### Fixed
 
+- The task detail rail now shows every delivered file, not only the legacy primary `artifact`. The web `Task` wire type reads `artifacts[]`, falls back to `artifact` for older tasks, deduplicates paths, marks the primary file, and links wiki paths to their canonical article. Component and document-normalization regressions cover multi-file, legacy, duplicate, and non-wiki artifact cases; the rendered task detail and link navigation were verified in Chromium.
+
 - `team_task` no longer silently ignores `artifact_paths` on completion actions. Journey 33's model passed the multi-path field to `complete`, then hit a later DoD error because the completion still requires the primary `artifact_path`. The MCP tool now rejects `artifact_paths` immediately on `complete`/`approve` with an actionable message, and the schema states that the field is `define/create` only. Tests cover both completion actions and the public schema contract.
 
 - A task can now authorize and deliver multiple wiki files without a per-file human request. `definition.artifact_paths` is additive to the legacy `artifact_path`; the broker validates and deduplicates their union, keeps the singular field as the primary path, and authorizes `/wiki/write-task` for every declared path. MCP `team_task` accepts `artifact_paths`, and `team_wiki_write` resolves either field. Duplicate/container guards inspect the whole set, and a multi-file task cannot close until every declared path appears in its published-artifact ledger. Tests cover normalization, both write doors, MCP resolution, sibling collisions, redefine preservation, and partial-delivery refusal.

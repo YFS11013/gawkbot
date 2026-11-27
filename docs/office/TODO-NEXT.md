@@ -641,7 +641,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 - 启动观察：`forex-watch` 在重启首秒出现一次 `database is locked`（23:14:02），不阻塞本次部署验证；后续巡检需确认是否复发。
 - **2026-11-27 复查**：`/health` ok、`DRIFT: none`；部署后日志未再出现 `database is locked`，该启动错误按未复发处理。
 - **reopen 真机探针（2026-11-27）**：隔离 `reopen-probe` 建 Planning 任务 `REOPE-1`；bot `reopen` 返回 **403** `reopen cannot approve a plan`，状态仍 `planning/in_progress`；human `reopen` 返回 **200** 并转 `running/in_progress`。J32 的 reopen 覆盖缺口已由确定性 broker 探针补齐（仍不是模型自发触发）。
-- **下一步优先级**：多文件交付授权已通过 J33 并部署生产；后续按真实使用反馈决定是否扩展 UI 多路径展示。
+- **下一步优先级**：多文件授权与 UI 展示均已完成；后续清理根 `TODOS.md` 中已实现的过时项，或按真实使用反馈继续。
 
 ### 多文件生产部署（2026-11-27 07:25 北京）
 
@@ -672,6 +672,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+
+### 前端多文件展示（2026-11-27，已实现，待构建部署）
+
+- `Task` wire 类型新增 `artifacts[]`；`TaskDocument` 归一化完整集合，并回退旧 `artifact`。
+- 任务详情 Details 新增 Delivered files 列表：wiki 路径可点击、主文件标记 Primary、非 wiki artifact id 以 code 展示。
+- 组件与文档归一化回归 29/29 通过，`bun run typecheck` 通过；Chromium 实际渲染与链接跳转已验证。
+- 下一步：`web bun run build` 后重建主二进制并部署，生产才能看到新 UI。
+
+---
 
 ### MCP 完成参数澄清（2026-11-27，已修并部署）
 

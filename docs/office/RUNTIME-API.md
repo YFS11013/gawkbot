@@ -65,6 +65,8 @@ MCP 侧：`team_wiki_write` 增加 `task_id` 参数；给了 `task_id` 就不再
 
 **多文件交付**：`definition.artifact_paths[]` 是 additive 字段，与旧 `artifact_path` 取并集；broker 校验白名单、去重，并保留 `artifact_path` 作为主路径。`/wiki/write-task` 授权集合内任意路径，MCP `team_task` 用 `artifact_paths` 传入。多文件任务完成时，`artifacts[]` 必须包含全部声明路径；只记录一个 `artifact` 不能关闭任务。`artifact_paths` 仅用于 `define/create`；`complete`/`approve` 必须传主路径 `artifact_path`，传 `artifact_paths` 会立即报工具错误，不再静默忽略。
 
+任务详情 Web 端读取 `artifacts[]` 作为完整交付列表；旧任务只有 `artifact` 时回退为单文件。wiki 路径渲染为可点击链接，主路径标记 Primary。
+
 **路径必须在 `team/` 下**——`wiki_fs.go:164` / `wiki_git.go:1321` 只接受 `team/` 根，`reviews/…` 会被 wiki 层拒绝。
 
 成本与收益怎么判断（依据 S3：干净上下文审阅者审同模型写的 PR，平均 2 bug/58% 严重）：见 `RESEARCH-2026-11-01-multi-agent.md` §6 的自测口径——
