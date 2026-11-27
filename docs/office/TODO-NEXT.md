@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `4c7adbfd` 对应工作树构建（任务包/审阅可见性修复），SHA256 `7ce9c8515b6a22afb37c8e4bd5e507ceb01e1e50de24a2262981b56e41d6b1f6`，2026-11-27 13:55 部署，PID `3712`；回滚 `gawkbot-fix.exe.bak-packet-review-20261127` |
+| 当前二进制 | `9b354974` 构建（work packet 注入 broker UTC），SHA256 `37d84c2f904c8bd16b97bf99e1610f6909ad36100fbcd0d80eb3f5eee1ba4c20`，2026-11-27 部署，PID `62848`；回滚 `gawkbot-fix.exe.bak-broker-utc-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 | skill gate | `WUPHF_SKILL_GATE_MODEL=perplexity/pplx-decider-v1.3:free`，2026-11-27 切换；Decisions 探针 891ms、cost=0，阈值暂沿用 v1.2 calibration |
 
@@ -953,3 +953,10 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 修复：消息工作包与任务执行包首部统一加入 `- Broker UTC: <RFC3339>`，取 broker 进程本机时钟。
 - 边界：时间戳是 packet 构建时刻，不是回合结束实时时钟；不新增 MCP 时间工具，不放宽 bash/webfetch。
 - 回归：两类 packet 的 UTC 字段可解析且保持新鲜。
+
+### 生产部署：work packet 注入 broker UTC（2026-11-27）
+
+- 提交 `9b354974` 已部署；回滚点 `gawkbot-fix.exe.bak-broker-utc-20261127`。
+- 验证：二进制 hash 一致、`/health` ok、`wiki_ready=true`、`due_only=true` 为 0、`DRIFT: none`。
+- 生产冒烟 `msg-4483` → cos `msg-4486`：`OK 2026-11-27T14:57:24Z`，直接使用 packet 的 Broker UTC，无 websearch。
+- Opencode session `ses_de27d209bffe6ygPda53q6v1bh`：1 次 `team_broadcast`，2 次模型调用，input 54,135 + 485、cache read 0 + 54,016、output 94；对比原 PING 的 3 次 websearch / 6 次模型调用 / 354,224 tokens。
