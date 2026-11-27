@@ -1112,6 +1112,8 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 **边界**：无 `task_id` 的人工授权写入仍是独立通道；本次不改变 UI 的单 `artifact` 展示，也不把多文件自动拆成多个任务。J33 将验证“单任务、两文件、零额外授权往返”。**J33 已通过**：双路径 P1 均 409，H2 前零 commit，H2 后两文件均由同一 `JOURN-3` 任务门写入且不带 `human_request`，决策卡列双路径，4 步内 `done/approved`；单页缺失拒绝分支未观察，由单测覆盖。生产已于 2026-11-27 07:25 部署 `4680d1a`，`DRIFT: none`，双路径 API 冒烟与真人唤醒通过。
 
+**完成参数边界（2026-11-27）**：`artifact_paths` 是定义期授权集合，不是完成参数。J33 的模型在 `complete` 传该字段，MCP 此前静默忽略，随后因缺主 `artifact_path` 吃 DoD 409。现在 `complete`/`approve` 带 `artifact_paths` 立即拒绝并指明应传 `artifact_path`；schema 同步标记 define/create-only，避免同一错误继续浪费模型轮次。
+
 ---
 
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）

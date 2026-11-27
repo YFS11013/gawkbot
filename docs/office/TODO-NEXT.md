@@ -673,6 +673,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 ---
 
 
+### MCP 完成参数澄清（2026-11-27，已修，待部署）
+
+- J33 模型在 `complete` 传 `artifact_paths`，该字段此前只用于 definition，导致参数被静默忽略并延后成 DoD 409。
+- 现在 `complete`/`approve` 带 `artifact_paths` 立即返回工具错误：该字段仅 `define/create`，完成必须传主路径 `artifact_path`，完整发布集合由 broker `artifacts[]` 记录。
+- schema 已同步；回归覆盖 complete/approve 拒绝、define/create 转发与 schema 契约。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。

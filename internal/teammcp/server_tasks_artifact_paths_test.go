@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -90,5 +91,42 @@ func TestHandleTeamWikiWriteResolvesSecondArtifactPath(t *testing.T) {
 	}
 	if auth.lastPath != "/wiki/write-task" || !strings.Contains(auth.lastBody, `"task_id":"MULTI-7"`) {
 		t.Fatalf("second path must use the task door, path=%q body=%s", auth.lastPath, auth.lastBody)
+	}
+}
+
+func TestHandleTeamTaskRejectsArtifactPathsOnCompletion(t *testing.T) {
+	for _, action := range []string{"complete", "approve"} {
+		t.Setenv("WUPHF_AGENT_SLUG", "cos")
+		t.Run(action, func(t *testing.T) {
+			res, _, err := handleTeamTask(context.Background(), nil, TeamTaskArgs{
+				Action: action, ID: "JOURN-1", Channel: "general",
+				ArtifactPaths: []string{"team/reviews/one.md", "team/reviews/two.md"},
+			})
+			if err != nil {
+				t.Fatalf("handler returned transport error: %v", err)
+			}
+			if !isToolError(res) {
+				t.Fatalf("completion must refuse artifact_paths instead of silently ignoring it: %+v", res)
+			}
+			text := toolErrorText(res)
+			for _, want := range []string{"only valid on define/create", "complete/approve", "artifact_path", "artifacts[]"} {
+				if !strings.Contains(text, want) {
+					t.Fatalf("refusal must contain %q, got %q", want, text)
+				}
+			}
+		})
+	}
+}
+
+func TestArtifactPathsSchemaStatesDefinitionOnly(t *testing.T) {
+	field, ok := reflect.TypeOf(TeamTaskArgs{}).FieldByName("ArtifactPaths")
+	if !ok {
+		t.Fatal("TeamTaskArgs.ArtifactPaths missing")
+	}
+	schema := field.Tag.Get("jsonschema")
+	for _, want := range []string{"define/create only", "Do NOT pass this on complete/approve", "artifact_path"} {
+		if !strings.Contains(schema, want) {
+			t.Fatalf("artifact_paths schema must state %q, got %q", want, schema)
+		}
 	}
 }

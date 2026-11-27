@@ -92,6 +92,9 @@ func handleTeamTask(ctx context.Context, _ *mcp.CallToolRequest, args TeamTaskAr
 	}
 	channel = resolveConversationChannel(ctx, mySlug, channel)
 	action := strings.TrimSpace(args.Action)
+	if !strings.EqualFold(action, "define") && !strings.EqualFold(action, "create") && len(args.ArtifactPaths) > 0 {
+		return toolError(fmt.Errorf("artifact_paths is only valid on define/create. Action %q cannot use it; complete/approve must pass the primary wiki path as artifact_path, while the broker keeps every published file in artifacts[].", action)), nil, nil
+	}
 	// inferredID is set when the caller omitted `id` and there was exactly one
 	// candidate; the result says so instead of pretending the argument arrived.
 	inferredID := ""

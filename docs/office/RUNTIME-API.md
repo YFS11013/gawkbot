@@ -63,7 +63,7 @@ MCP 侧：`team_wiki_write` 增加 `task_id` 参数；给了 `task_id` 就不再
 
 带 `task_id` 的 `POST /wiki/write` 同样在入队前检查 Planning 态；`task_id` 仍只用于归属，人类授权不能替代任务计划批准。
 
-**多文件交付**：`definition.artifact_paths[]` 是 additive 字段，与旧 `artifact_path` 取并集；broker 校验白名单、去重，并保留 `artifact_path` 作为主路径。`/wiki/write-task` 授权集合内任意路径，MCP `team_task` 用 `artifact_paths` 传入。多文件任务完成时，`artifacts[]` 必须包含全部声明路径；只记录一个 `artifact` 不能关闭任务。
+**多文件交付**：`definition.artifact_paths[]` 是 additive 字段，与旧 `artifact_path` 取并集；broker 校验白名单、去重，并保留 `artifact_path` 作为主路径。`/wiki/write-task` 授权集合内任意路径，MCP `team_task` 用 `artifact_paths` 传入。多文件任务完成时，`artifacts[]` 必须包含全部声明路径；只记录一个 `artifact` 不能关闭任务。`artifact_paths` 仅用于 `define/create`；`complete`/`approve` 必须传主路径 `artifact_path`，传 `artifact_paths` 会立即报工具错误，不再静默忽略。
 
 **路径必须在 `team/` 下**——`wiki_fs.go:164` / `wiki_git.go:1321` 只接受 `team/` 根，`reviews/…` 会被 wiki 层拒绝。
 

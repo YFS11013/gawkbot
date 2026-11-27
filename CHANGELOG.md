@@ -6,6 +6,8 @@ All notable changes to WUPHF will be documented in this file.
 
 ### Fixed
 
+- `team_task` no longer silently ignores `artifact_paths` on completion actions. Journey 33's model passed the multi-path field to `complete`, then hit a later DoD error because the completion still requires the primary `artifact_path`. The MCP tool now rejects `artifact_paths` immediately on `complete`/`approve` with an actionable message, and the schema states that the field is `define/create` only. Tests cover both completion actions and the public schema contract.
+
 - A task can now authorize and deliver multiple wiki files without a per-file human request. `definition.artifact_paths` is additive to the legacy `artifact_path`; the broker validates and deduplicates their union, keeps the singular field as the primary path, and authorizes `/wiki/write-task` for every declared path. MCP `team_task` accepts `artifact_paths`, and `team_wiki_write` resolves either field. Duplicate/container guards inspect the whole set, and a multi-file task cannot close until every declared path appears in its published-artifact ledger. Tests cover normalization, both write doors, MCP resolution, sibling collisions, redefine preservation, and partial-delivery refusal.
 
 - A bot can no longer use `reopen` to approve its own plan. Journey 31's first wiki write was correctly refused with 409 while the task was Planning; the bot then called `reopen`, moved the task to Running, and wrote the page without any plan-approval card. Non-human, non-internal `reopen` on a Planning task now returns 403 and leaves the lifecycle unchanged. Human reopen and closed-task recovery keep their existing behavior. Test: `TestBotCannotReopenPlanningTaskToBypassApproval`.
