@@ -298,6 +298,20 @@ func reviewTaskDetails(task teamTask) string {
 	var sb strings.Builder
 	sb.WriteString("独立审阅（干净上下文）：你只会看到交付物与验收标准，看不到作者的推理过程。不要假设作者做对了，也不要假设作者做错了——以交付物本身为准。\n\n")
 	sb.WriteString(fmt.Sprintf("被审阅的任务：%s（作者 @%s）\n", task.ID, strings.TrimSpace(task.Owner)))
+	sb.WriteString("\nBroker 生命周期快照（跨频道事实，不是作者自述）：\n")
+	sb.WriteString(fmt.Sprintf("- task_id=%s\n", task.ID))
+	sb.WriteString(fmt.Sprintf("- channel=%s\n", firstNonEmpty(strings.TrimSpace(task.Channel), "general")))
+	sb.WriteString(fmt.Sprintf("- status=%s\n", strings.TrimSpace(task.Status())))
+	sb.WriteString(fmt.Sprintf("- lifecycle_state=%s\n", string(task.LifecycleState)))
+	sb.WriteString(fmt.Sprintf("- review_state=%s\n", strings.TrimSpace(task.ReviewState())))
+	if res := task.VerificationResult; res != nil {
+		sb.WriteString(fmt.Sprintf("- verification=%t kind=%s checked_at=%s\n", res.Pass, strings.TrimSpace(res.Kind), strings.TrimSpace(res.CheckedAt)))
+		if detail := strings.TrimSpace(res.Detail); detail != "" {
+			sb.WriteString("- verification_detail=" + detail + "\n")
+		}
+	} else {
+		sb.WriteString("- verification=not_recorded\n")
+	}
 	if task.Definition != nil {
 		if goal := strings.TrimSpace(task.Definition.Goal); goal != "" {
 			sb.WriteString("原始目标：" + goal + "\n")
@@ -311,7 +325,21 @@ func reviewTaskDetails(task teamTask) string {
 			}
 		}
 	}
-	sb.WriteString("交付物：" + strings.TrimSpace(task.Artifact) + "（wiki 相对路径）\n\n")
+	artifacts := append([]string(nil), task.Artifacts...)
+	if len(artifacts) == 0 && strings.TrimSpace(task.Artifact) != "" {
+		artifacts = append(artifacts, strings.TrimSpace(task.Artifact))
+	}
+	if len(artifacts) > 0 {
+		sb.WriteString("交付物集合（wiki 相对路径）：\n")
+		for _, artifact := range artifacts {
+			if artifact = strings.TrimSpace(artifact); artifact != "" {
+				sb.WriteString("- " + artifact + "\n")
+			}
+		}
+	} else {
+		sb.WriteString("交付物：未记录\n")
+	}
+	sb.WriteString("\n")
 	if strings.EqualFold(strings.TrimSpace(task.ExecutionMode), "local_worktree") {
 		if patch := taskWorktreePatchForReview(task.WorktreePath, task.WorktreeBranch, reviewPatchMaxBytes); patch != "" {
 			sb.WriteString("代码差异（来自任务 worktree；只有补丁，不含作者推理或聊天）：\n")
@@ -327,7 +355,7 @@ func reviewTaskDetails(task teamTask) string {
 	sb.WriteString("1. 先完整读一遍交付物，再下判断。没有证据的判断不要写。\n")
 	sb.WriteString("2. 逐条对照上面的验收标准，每条给「通过 / 不通过」，并引用交付物的章节或原文片段作为依据。\n")
 	sb.WriteString("3. 列出发现的问题，标严重度（阻断 / 一般 / 提示），每条写清：在哪里、为什么算问题、怎么改。\n")
-	sb.WriteString("4. 对状态类声明（已提交 / 未推送 / 未开 PR / 已合并 / 分支名与 commit）必须引用可独立核验的证据：commit SHA、命令输出、链接或 worktree 的 git 元数据；只有作者自述时判「不通过（证据不足）」。\n")
+	sb.WriteString("4. 状态类声明优先引用上方 Broker 生命周期快照；当前频道任务列表看不到其他频道的任务，不等于证据缺失。交付物若声称已提交 / 未推送 / 已开 PR / 已合并 / 分支名与 commit，仍必须引用可独立核验的 commit SHA、命令输出、链接或 worktree 的 git 元数据；只有作者自述时判「不通过（证据不足）」。\n")
 	sb.WriteString("5. 不要修改交付物，不要重开被审阅的任务——你的产出就是这份结论。\n")
 	sb.WriteString(fmt.Sprintf("6. 用 team_wiki_write 写 %s，并带上本任务的 task_id（任务已声明该路径，不需要人类再批准）；然后用 artifact_path=%s 完成本任务。\n", reviewArtifactPath(task.ID), reviewArtifactPath(task.ID)))
 	return sb.String()

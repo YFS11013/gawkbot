@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `dbfd03c` 构建，SHA256 `ac454ecb…`，2026-11-27 12:00 部署，13:17 重启应用 skill gate 新模型，PID `66104`；回滚 `gawkbot-fix.exe.bak-staleness-20261127` |
+| 当前二进制 | 工作树构建（HEAD `6cfaffe` + 本轮任务包/审阅可见性修复），SHA256 `7ce9c8515b6a22afb37c8e4bd5e507ceb01e1e50de24a2262981b56e41d6b1f6`，2026-11-27 13:55 部署，PID `3712`；回滚 `gawkbot-fix.exe.bak-packet-review-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 | skill gate | `WUPHF_SKILL_GATE_MODEL=perplexity/pplx-decider-v1.3:free`，2026-11-27 切换；Decisions 探针 891ms、cost=0，阈值暂沿用 v1.2 calibration |
 
@@ -924,3 +924,17 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 测试 `TestStallAlertIsSkippedWhileTheOwnerTurnIsRunning`（去掉守卫即红：仍然投递 1 次）、`TestHasActiveTurnForTaskReadsTheDispatchPool`。
 
 
+
+### 任务输入与审阅可见性收口（2026-11-27）
+
+- **输入截断根因**：details 已完整入库，但 `notification_context.go` 的任务执行包/消息工作包按 4096 字截断。现改为完整渲染；多任务摘要仍截断。
+- **审阅可见性根因**：自动审阅者只看到自己频道的任务列表，跨频道原任务状态不可见。现由 broker 在审阅 brief 中注入 lifecycle/verification/artifacts 快照，不扩大频道读取权限。
+- **回归覆盖**：超长 details 尾部标记、跨频道状态快照、多文件交付集合、作者 reasoning 不泄漏。
+
+### 生产部署：任务合同完整渲染与审阅状态快照（2026-11-27 13:55 北京）
+
+- 从当前工作树构建并部署，二进制 SHA256 `7ce9c8515b6a22afb37c8e4bd5e507ceb01e1e50de24a2262981b56e41d6b1f6`；回滚点 `gawkbot-fix.exe.bak-packet-review-20261127`（旧 SHA256 `ac454ecbc638b0e707f6bf8c7ac68e4bb67e0bfaa3f6cadce8130ee82a8f2038`）。
+- 按 watchdog `Restart-Broker` 配方只停主办公室进程树，保留隔离办公室；env 与 stdout/stderr 重定向逐项镜像。部署前写 restart stamp，避免看门狗在替换期间拉起旧进程。
+- 验证：`/health` ok、`wiki_ready=true`、`provider_model=opencode-go/hy4-flash-free`、5 成员；`due_only=true` 为 0；`DRIFT: none`（16 job / 4 计划任务 / 1 运行中二进制）。
+- 真人唤醒冒烟：`msg-4269` → cos `msg-4270`；latency `status=ok total_ms=40565`。
+- 两项修复的定向回归已在部署前通过；生产二进制 hash 与构建件一致。

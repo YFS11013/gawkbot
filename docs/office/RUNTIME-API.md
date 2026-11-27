@@ -43,7 +43,7 @@
 | `definition.artifact_path` | `team/reviews/<被审阅任务ID>.md` |
 | `verification` | `wiki_artifact` + `required`（审阅自己也要过机检，不能空手关单） |
 
-审阅者拿到的 `details` 只有：被审阅任务 ID/作者、原始 goal、原始成功标准、交付物路径。**不含**作者的聊天、计划、推理——这就是"干净上下文"。
+审阅者拿到的 `details` 包含：被审阅任务 ID/作者、原始 goal、原始成功标准、完整交付物集合，以及 broker 生命周期快照（channel、status、lifecycle_state、review_state、verification）。**不含**作者的聊天、计划、推理——这就是"干净上下文"。生命周期快照是跨频道事实，不能因为审阅者当前频道看不到原任务就判"状态证据不足"。
 
 跳过条件：任务没有 `Definition`、没有 `artifact`、`verification.pass=false`、父任务本身是审阅、非 done 状态、办公室没有第二个 bot、`WUPHF_TASK_REVIEWER=off|none|disabled`。审阅**不改**被审阅任务、不重开、不 veto —— 结论只给人/CoS 决策。
 

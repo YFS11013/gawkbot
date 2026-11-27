@@ -423,6 +423,42 @@ func TestNotificationContext_BuildMessageWorkPacket_BasicShape(t *testing.T) {
 	}
 }
 
+func TestNotificationContext_TaskExecutionPacketKeepsFullDetails(t *testing.T) {
+	b := newTestNotifyContextBuilder(t)
+	details := strings.Repeat("contract ", taskDetailsClipChars) + "TAIL_MARKER"
+	task := teamTask{
+		ID:            "t-full-details",
+		Title:         "full work contract",
+		Details:       details,
+		Owner:         "eng",
+		status:        "in_progress",
+		ExecutionMode: "office",
+	}
+	got := b.BuildTaskExecutionPacket("eng", officeActionLog{Actor: "cos", Kind: "task_assigned"}, task, "kickoff")
+	if !strings.Contains(got, details) {
+		t.Fatalf("task execution packet clipped the work contract; tail marker present=%v", strings.Contains(got, "TAIL_MARKER"))
+	}
+}
+
+func TestNotificationContext_MessageWorkPacketKeepsFullTaskDetails(t *testing.T) {
+	details := strings.Repeat("contract ", taskDetailsClipChars) + "TAIL_MARKER"
+	task := teamTask{
+		ID:      "t-full-message-details",
+		Title:   "full work contract",
+		Details: details,
+		Owner:   "eng",
+		Channel: "general",
+		status:  "in_progress",
+	}
+	b := newTestNotifyContextBuilder(t, func(b *notificationContextBuilder) {
+		b.allTasks = func() []teamTask { return []teamTask{task} }
+	})
+	got := b.BuildMessageWorkPacket(channelMessage{ID: "m-full", Channel: "general", From: "you"}, "eng")
+	if !strings.Contains(got, details) {
+		t.Fatalf("message work packet clipped the active task contract; tail marker present=%v", strings.Contains(got, "TAIL_MARKER"))
+	}
+}
+
 func TestNotificationContext_BuildMessageWorkPacket_DMPreambleAdded(t *testing.T) {
 	b := newTestNotifyContextBuilder(t)
 	got := b.BuildMessageWorkPacket(channelMessage{ID: "m1", Channel: "dm-eng", From: "you"}, "eng")

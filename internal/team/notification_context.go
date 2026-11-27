@@ -33,7 +33,10 @@ const (
 	threadContextLimit = 20
 	// threadMessageClipChars clips a single message inside the context block.
 	threadMessageClipChars = 2000
-	// taskDetailsClipChars clips the task spec text injected into packets.
+	// taskDetailsClipChars is an overflow guard for titles and other
+	// non-authoritative summaries. Active task details are the work contract
+	// and are rendered in full; silently clipping them starved bots of the
+	// tail of long human requests (ACMER-4195).
 	taskDetailsClipChars = 4096
 	// taskListDetailsClipChars clips per-task DETAIL lines in multi-task
 	// summary lists. Titles are deliberately NOT display-clipped in any
@@ -646,7 +649,7 @@ func (b *notificationContextBuilder) BuildMessageWorkPacketWithContext(msg chann
 			lines = append(lines, defLines...)
 		}
 		if details := strings.TrimSpace(task.Details); details != "" {
-			lines = append(lines, fmt.Sprintf("- Task details: %s", truncate(details, taskDetailsClipChars)))
+			lines = append(lines, fmt.Sprintf("- Task details: %s", details))
 		}
 		if path := strings.TrimSpace(task.WorktreePath); path != "" {
 			lines = append(lines, fmt.Sprintf("- Working directory: %q", path))
@@ -776,7 +779,7 @@ func (b *notificationContextBuilder) BuildTaskExecutionPacketWithContext(slug st
 		lines = append(lines, "- Artifact gate: this task has a Definition, so it cannot reach done until you publish the deliverable to the wiki and pass artifact_path (wiki-relative path or visual-artifact id) on team_task action=complete.")
 	}
 	if details := strings.TrimSpace(task.Details); details != "" {
-		lines = append(lines, fmt.Sprintf("- Details: %s", truncate(details, taskDetailsClipChars)))
+		lines = append(lines, fmt.Sprintf("- Details: %s", details))
 	}
 	if v := task.Verification; v != nil && v.Kind != taskVerificationKindNone {
 		gate := "advisory"

@@ -95,6 +95,48 @@ func TestReviewCompletedTaskOpensCleanContextReview(t *testing.T) {
 	}
 }
 
+func TestReviewTaskDetailsIncludesBrokerLifecycleEvidence(t *testing.T) {
+	checkedAt := "2026-11-27T05:37:29Z"
+	task := teamTask{
+		ID:             "ACMER-STATE",
+		Channel:        "data-keeper__human",
+		Title:          "cross-channel delivery",
+		Details:        "AUTHOR_SECRET_REASONING",
+		Owner:          "data-keeper",
+		status:         "done",
+		LifecycleState: LifecycleStateApproved,
+		reviewState:    "approved",
+		Artifact:       "team/reviews/primary.md",
+		Artifacts:      []string{"team/reviews/primary.md", "team/reviews/secondary.md"},
+		VerificationResult: &TaskVerificationResult{
+			Pass:      true,
+			Kind:      taskVerificationKindWikiArtifact,
+			Detail:    "wiki artifact exists",
+			CheckedAt: checkedAt,
+		},
+	}
+	brief := reviewTaskDetails(task)
+	for _, want := range []string{
+		"Broker 生命周期快照",
+		"channel=data-keeper__human",
+		"status=done",
+		"lifecycle_state=approved",
+		"review_state=approved",
+		"verification=true kind=wiki_artifact checked_at=" + checkedAt,
+		"verification_detail=wiki artifact exists",
+		"team/reviews/primary.md",
+		"team/reviews/secondary.md",
+		"当前频道任务列表看不到其他频道的任务，不等于证据缺失",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("review brief missing %q:\n%s", want, brief)
+		}
+	}
+	if strings.Contains(brief, "AUTHOR_SECRET_REASONING") {
+		t.Fatalf("review brief leaked author reasoning:\n%s", brief)
+	}
+}
+
 // Nothing to review means nothing is created: no Definition, no artifact, a
 // failed check, or a review-of-a-review all short-circuit.
 func TestReviewCompletedTaskSkipsWhenNothingToReview(t *testing.T) {

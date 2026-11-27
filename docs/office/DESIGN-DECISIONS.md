@@ -1170,6 +1170,18 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.48 任务合同不静默截断，审阅带跨频道状态快照（2026-11-27）
+
+**问题**：`ACMER-4195` 的 16,487 字 details 已完整入库，但任务执行包仍按 `taskDetailsClipChars=4096` 截断，bot 只看到 T1 前半段就宣称全文已读。另一个真实审阅 `ACMER-4236` 只看得到 `cos__human` 的任务列表，看不到 `data-keeper__human` 的原任务，把跨频道不可见误判成作者没有状态证据。
+
+**决定**：活动任务的 `Details` 是工作合同，在任务执行包和消息工作包中完整渲染，不再静默截断；多任务摘要列表仍保留短摘要。自动审阅 brief 增加 broker 生命周期快照（task_id、channel、status、lifecycle_state、review_state、verification）和完整 `artifacts[]`，并明确跨频道不可见不等于证据缺失。审阅者仍只审交付物与验收标准，不获得作者聊天/计划/推理，也不扩大跨频道任务读取权限。
+
+**边界**：交付物自身的 git/外部状态声明仍要 commit SHA、命令输出、链接或 worktree 元数据；broker 快照只证明任务生命周期与机检结果。长 details 会占用更多上下文，这是完整工作合同的代价；列表摘要仍受控。
+
+**回归**：任务执行包与消息工作包保留超 4096 字 details 的尾部标记；审阅 brief 包含跨频道 lifecycle/verification/artifacts，同时不泄漏作者 reasoning。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。
