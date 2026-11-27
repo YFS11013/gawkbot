@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `b4a2cb7` 构建，SHA256 `50b5434c…`，2026-11-27 10:12 部署，PID `62368`；回滚 `gawkbot-fix.exe.bak-memory-gate-20261127` |
+| 当前二进制 | `3ff6431` 构建，SHA256 `13597fff…`，2026-11-27 11:00 部署，PID `69048`；回滚 `gawkbot-fix.exe.bak-wiki-queue-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -731,12 +731,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### Wiki worker 队列可观测性（2026-11-27，已修，待部署）
+### Wiki worker 队列可观测性（2026-11-27，已修并部署）
 
 - 所有生产写入入口统一经过 `tryEnqueue`；64 项缓冲、满队列 fail-fast、无隐藏重试保持不变。
 - `/health.wiki_queue` 新增 depth/capacity/warning、enqueued/processed/saturated/timed_out/canceled、last/max wait；52/64 起限频告警，低于阈值复位。
 - `saturated` 是真拒绝；`timed_out`/`canceled` 仅表示调用方停止等待，任务可能仍执行。
 - 定向回归通过：Go `WikiWorker|HandleHealth|RegisterPlatformRoutesServesContractedRoutes`、MCP Context；Web 16/16、typecheck。根 TODOS #18 已移入 Closed。
+- 生产部署 `3ff6431`：SHA256 `13597fffeb4aa570696c5f5907d9bdd5353340634327c3e13e55e67739972192`，PID `69048`；回滚 `gawkbot-fix.exe.bak-wiki-queue-20261127`。`/health` 返回 `wiki_ready=true` 与完整 `wiki_queue`（初始 depth=0/capacity=64/warning=false），`DRIFT: none`，真人 `msg-4175` 唤醒 cos `status=ok`。
+- 扩展回归覆盖 WikiWorker、RichArtifact、ArchiveSweep、FactLog、Playbook、EntityFact/Graph、TeamLearning、LintReport、HandleHealth，通过耗时 136 秒；计数为进程生命周期，重启归零。
 
 ---
 
