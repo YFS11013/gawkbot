@@ -54,6 +54,10 @@ var ErrWorkerStopped = errors.New("wiki: worker is not running")
 // so regression tests can assert against it without touching the struct.
 const wikiRequestBuffer = 64
 
+// wikiQueueWarningDepth is the first depth that meets or exceeds 80% of the
+// 64-request buffer. Crossing it logs once until the queue drains below it.
+const wikiQueueWarningDepth = (wikiRequestBuffer*80 + 99) / 100
+
 // wikiWriteTimeout bounds each commit+index+reply round-trip.
 const wikiWriteTimeout = 10 * time.Second
 
@@ -163,6 +167,9 @@ type wikiWriteRequest struct {
 	// `human <human@wuphf.local>` author.
 	HumanIdentity HumanIdentity
 	ReplyCh       chan wikiWriteResult
+	// QueuedAt is stamped by tryEnqueue so the drain loop can report real
+	// time-in-queue. Zero means the request was injected directly by a test.
+	QueuedAt time.Time
 }
 
 // wikiWriteResult is the worker's reply for a single request.
@@ -196,6 +203,21 @@ func (noopPublisher) PublishWikiEvent(wikiWriteEvent) {}
 func (noopPublisher) PublishPlaybookExecutionRecorded(PlaybookExecutionRecordedEvent) {
 }
 
+// WikiQueueStats is the operator-facing snapshot exposed through /health.
+// Counters are process-lifetime values; depth and warning are instantaneous.
+type WikiQueueStats struct {
+	Depth      int    `json:"depth"`
+	Capacity   int    `json:"capacity"`
+	Enqueued   uint64 `json:"enqueued"`
+	Processed  uint64 `json:"processed"`
+	Saturated  uint64 `json:"saturated"`
+	TimedOut   uint64 `json:"timed_out"`
+	Canceled   uint64 `json:"canceled"`
+	LastWaitMS int64  `json:"last_wait_ms"`
+	MaxWaitMS  int64  `json:"max_wait_ms"`
+	Warning    bool   `json:"warning"`
+}
+
 // WikiWorker owns the single goroutine that drains the write request queue.
 type WikiWorker struct {
 	repo      *Repo
@@ -204,6 +226,14 @@ type WikiWorker struct {
 	requests  chan wikiWriteRequest
 
 	running       atomic.Bool
+	enqueued      atomic.Uint64
+	processed     atomic.Uint64
+	saturated     atomic.Uint64
+	timedOut      atomic.Uint64
+	canceled      atomic.Uint64
+	lastWaitMS    atomic.Int64
+	maxWaitMS     atomic.Int64
+	queueWarned   atomic.Bool
 	mu            sync.Mutex // guards lastBackupAt + extractor
 	lastBackupAt  time.Time
 	backupPending atomic.Bool
@@ -351,9 +381,7 @@ func (w *WikiWorker) enqueue(ctx context.Context, req wikiWriteRequest) (string,
 		return "", 0, ErrWorkerStopped
 	}
 	req.ReplyCh = make(chan wikiWriteResult, 1)
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -362,6 +390,7 @@ func (w *WikiWorker) enqueue(ctx context.Context, req wikiWriteRequest) (string,
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -383,7 +412,9 @@ func (w *WikiWorker) drain(ctx context.Context) {
 			if !ok {
 				return
 			}
+			w.recordQueueWait(req)
 			w.process(ctx, req)
+			w.processed.Add(1)
 		}
 	}
 }
@@ -664,6 +695,69 @@ func (w *WikiWorker) maybeScheduleBackup(ctx context.Context) {
 	}()
 }
 
+// tryEnqueue is the single instrumentation point for every production queue
+// submission. It never blocks and preserves the existing fail-fast contract.
+func (w *WikiWorker) tryEnqueue(req wikiWriteRequest) bool {
+	req.QueuedAt = time.Now()
+	select {
+	case w.requests <- req:
+		w.enqueued.Add(1)
+		depth := len(w.requests)
+		if depth >= wikiQueueWarningDepth && w.queueWarned.CompareAndSwap(false, true) {
+			log.Printf("wiki: queue at %d/%d capacity (>=80%%)", depth, wikiRequestBuffer)
+		}
+		return true
+	default:
+		w.saturated.Add(1)
+		if w.queueWarned.CompareAndSwap(false, true) {
+			log.Printf("wiki: queue saturated at %d/%d; rejecting write", len(w.requests), wikiRequestBuffer)
+		}
+		return false
+	}
+}
+
+func (w *WikiWorker) recordQueueWait(req wikiWriteRequest) {
+	if len(w.requests) < wikiQueueWarningDepth {
+		w.queueWarned.Store(false)
+	}
+	if req.QueuedAt.IsZero() {
+		return
+	}
+	waitMS := time.Since(req.QueuedAt).Milliseconds()
+	w.lastWaitMS.Store(waitMS)
+	for {
+		max := w.maxWaitMS.Load()
+		if waitMS <= max || w.maxWaitMS.CompareAndSwap(max, waitMS) {
+			break
+		}
+	}
+}
+
+func (w *WikiWorker) recordWaitFailure(err error) {
+	if errors.Is(err, context.DeadlineExceeded) {
+		w.timedOut.Add(1)
+		return
+	}
+	w.canceled.Add(1)
+}
+
+// QueueStats returns queue depth, process-lifetime counters, and wait timings.
+func (w *WikiWorker) QueueStats() WikiQueueStats {
+	depth := len(w.requests)
+	return WikiQueueStats{
+		Depth:      depth,
+		Capacity:   wikiRequestBuffer,
+		Enqueued:   w.enqueued.Load(),
+		Processed:  w.processed.Load(),
+		Saturated:  w.saturated.Load(),
+		TimedOut:   w.timedOut.Load(),
+		Canceled:   w.canceled.Load(),
+		LastWaitMS: w.lastWaitMS.Load(),
+		MaxWaitMS:  w.maxWaitMS.Load(),
+		Warning:    depth >= wikiQueueWarningDepth,
+	}
+}
+
 // QueueLength returns the current number of pending requests. Useful for
 // diagnostics and tests.
 func (w *WikiWorker) QueueLength() int {
@@ -730,9 +824,7 @@ func (w *WikiWorker) EnqueueHumanAs(ctx context.Context, id HumanIdentity, path,
 		HumanIdentity: id,
 		ReplyCh:       make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -741,6 +833,7 @@ func (w *WikiWorker) EnqueueHumanAs(ctx context.Context, id HumanIdentity, path,
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: human write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -761,9 +854,7 @@ func (w *WikiWorker) EnqueueEntityFact(ctx context.Context, slug, path, content,
 		IsEntityFact: true,
 		ReplyCh:      make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -772,6 +863,7 @@ func (w *WikiWorker) EnqueueEntityFact(ctx context.Context, slug, path, content,
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: entity-fact write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -794,9 +886,7 @@ func (w *WikiWorker) EnqueueEntityGraph(ctx context.Context, slug, content, comm
 		IsEntityGraph: true,
 		ReplyCh:       make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -805,6 +895,7 @@ func (w *WikiWorker) EnqueueEntityGraph(ctx context.Context, slug, content, comm
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: entity-graph write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -856,9 +947,7 @@ func (w *WikiWorker) EnqueuePlaybookCompile(ctx context.Context, slug, authorSlu
 		PlaybookSlug:      slug,
 		ReplyCh:           make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -880,6 +969,7 @@ func (w *WikiWorker) EnqueuePlaybookCompile(ctx context.Context, slug, authorSlu
 		}
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("playbook: compile write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -903,9 +993,7 @@ func (w *WikiWorker) EnqueuePlaybookExecution(ctx context.Context, slug, path, c
 		PlaybookSlug:        pbSlug,
 		ReplyCh:             make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -914,6 +1002,7 @@ func (w *WikiWorker) EnqueuePlaybookExecution(ctx context.Context, slug, path, c
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("playbook: execution write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -937,15 +1026,14 @@ func (w *WikiWorker) EnqueueTeamLearning(ctx context.Context, slug, path, jsonlC
 		LearningPage:   markdownContent,
 		ReplyCh:        make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	select {
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("team learnings: write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -986,9 +1074,7 @@ func (w *WikiWorker) EnqueueLintReport(ctx context.Context, slug, path, content,
 		IsLintReport: true,
 		ReplyCh:      make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -997,6 +1083,7 @@ func (w *WikiWorker) EnqueueLintReport(ctx context.Context, slug, path, content,
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: lint report write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -1110,9 +1197,7 @@ func (w *WikiWorker) EnqueueArtifact(ctx context.Context, slug, path, content, c
 		IsArtifact: true,
 		ReplyCh:    make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -1121,6 +1206,7 @@ func (w *WikiWorker) EnqueueArtifact(ctx context.Context, slug, path, content, c
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: artifact write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -1146,9 +1232,7 @@ func (w *WikiWorker) SubmitFacts(ctx context.Context, facts []TypedFact, entitie
 		IndexEntities:   entities,
 		ReplyCh:         make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -1157,6 +1241,7 @@ func (w *WikiWorker) SubmitFacts(ctx context.Context, facts []TypedFact, entitie
 	case result := <-req.ReplyCh:
 		return result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return fmt.Errorf("wiki: index mutation timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -1186,9 +1271,7 @@ func (w *WikiWorker) EnqueueFactLog(ctx context.Context, slug, path, content, co
 		IsFactLog: true,
 		ReplyCh:   make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -1197,6 +1280,7 @@ func (w *WikiWorker) EnqueueFactLog(ctx context.Context, slug, path, content, co
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: fact log write timed out after %s", wikiWriteTimeout)
 	}
 }
@@ -1223,9 +1307,7 @@ func (w *WikiWorker) EnqueueFactLogAppend(ctx context.Context, slug, path, conte
 		IsFactLogAppend: true,
 		ReplyCh:         make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return "", 0, ErrQueueSaturated
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wikiWriteTimeout)
@@ -1234,6 +1316,7 @@ func (w *WikiWorker) EnqueueFactLogAppend(ctx context.Context, slug, path, conte
 	case result := <-req.ReplyCh:
 		return result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return "", 0, fmt.Errorf("wiki: fact log append timed out after %s", wikiWriteTimeout)
 	}
 }

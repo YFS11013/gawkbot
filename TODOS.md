@@ -48,16 +48,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-### 18. Wiki worker queue observability
-
-**What:** Emit queue depth and time-in-queue metrics, warn at 80% of the 64-entry buffer, and surface saturation/dropped-work signals. The original auto-notebook-writer dropped-counter sub-item is obsolete because that writer no longer exists.
-
-**Current evidence:** `internal/team/wiki_worker.go:55,349-358,667-670` defines the 64-entry buffer, returns `ErrQueueSaturated`, and exposes a diagnostic `QueueLength()` getter with no production caller. `internal/team/broker.go:1081-1105` shows the old automatic notebook-write seam was removed.
-
-**Trigger to revisit:** First real wiki-write timeout or saturation incident, or before adding another high-volume wiki producer.
-
----
-
 ## Deferred
 
 Items with known fixes but out of scope for the current branch. Each names the trigger that would unblock revisiting it.
@@ -91,3 +81,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **19 (duplicate in old list). BLOCKING badge WCAG AA in nex-dark:** Completed. Remeasured `.badge-yellow` at 4.278:1; `nex-dark` now uses `--warning-300` for 8.998:1. Regression parses the real theme/rule declarations in `web/src/lib/badgeContrast.test.ts`; Chromium computed-style verification matches.
 - **19. Premise #3 closure design pass:** Completed by removing completion enforcement, not by synthesizing satisfaction. Memory workflow remains non-blocking evidence; the override write path is removed and historical override JSON stays readable. Regression: `TestBrokerMemoryWorkflowDoesNotBlockCompletion` preserves `pending` evidence on a `done` task.
 - **2. Broker auth retention:** Completed by decision. Keep bearer-token auth for the current single-user, loopback-only broker. It is a local capability boundary, not user identity. Revisit before any non-loopback, hosted, or multi-user deployment; do not relax token delivery or Host/RemoteAddr guards in the meantime.
+- **18. Wiki worker queue observability:** Completed. All production queue submissions now pass through one instrumented enqueue point; `/health.wiki_queue` exposes depth/capacity, enqueued/processed, saturated/timed_out/canceled, last/max wait, and an 80% warning. The 64-entry buffer and fail-fast/no-hidden-retry behavior are unchanged. Regressions cover 80% warning/reset, saturation, timeout vs cancellation, and wait timing.

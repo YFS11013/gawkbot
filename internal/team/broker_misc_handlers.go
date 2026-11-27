@@ -39,7 +39,10 @@ type HealthResponse struct {
 	// Before the decoupling (K) the worker only started under
 	// memory_backend=markdown, so a gbrain office had no way to tell that
 	// every /wiki/write* was answering 503.
-	WikiReady bool           `json:"wiki_ready"`
+	WikiReady bool `json:"wiki_ready"`
+	// WikiQueue reports the shared write queue's depth, failures, and wait
+	// timings so operators can distinguish "wiki up" from "wiki backing up".
+	WikiQueue WikiQueueStats `json:"wiki_queue"`
 	Build     buildinfo.Info `json:"build"`
 	Dispatch  HealthDispatch `json:"dispatch"`
 }
@@ -62,7 +65,12 @@ func (b *Broker) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// == nil because repo.Init failed at startup. Without this gate,
 	// /health reported ready while every /notebook/* and /review/* call
 	// returned 503, masking the failure from operators and the web UI.
-	wikiReady := b.WikiWorker() != nil
+	wikiWorker := b.WikiWorker()
+	wikiReady := wikiWorker != nil
+	wikiQueue := WikiQueueStats{Capacity: wikiRequestBuffer}
+	if wikiWorker != nil {
+		wikiQueue = wikiWorker.QueueStats()
+	}
 	ready := memoryStatus.ActiveKind != config.MemoryBackendNone
 	if memoryStatus.ActiveKind == config.MemoryBackendMarkdown {
 		ready = wikiReady
@@ -80,6 +88,7 @@ func (b *Broker) handleHealth(w http.ResponseWriter, r *http.Request) {
 		MemoryBackendActive: memoryStatus.ActiveKind,
 		MemoryBackendReady:  ready,
 		WikiReady:           wikiReady,
+		WikiQueue:           wikiQueue,
 		Build:               buildinfo.Current(),
 		Dispatch:            HealthDispatch{MessageSubscribers: subs, Members: members},
 	})

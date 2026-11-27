@@ -21,9 +21,7 @@ func (w *WikiWorker) EnqueueArchiveSweep(ctx context.Context, readLog *ReadLog, 
 		ArchiveMinAge:  minAge,
 		ReplyCh:        make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return SweepResult{}, ErrQueueSaturated
 	}
 	select {
@@ -35,6 +33,7 @@ func (w *WikiWorker) EnqueueArchiveSweep(ctx context.Context, readLog *ReadLog, 
 			return result.SweepResult, result.Err
 		default:
 		}
+		w.recordWaitFailure(ctx.Err())
 		return SweepResult{}, fmt.Errorf("wiki: archive sweep canceled before completion: %w", ctx.Err())
 	}
 }

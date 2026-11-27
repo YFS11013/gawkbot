@@ -731,6 +731,15 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### Wiki worker 队列可观测性（2026-11-27，已修，待部署）
+
+- 所有生产写入入口统一经过 `tryEnqueue`；64 项缓冲、满队列 fail-fast、无隐藏重试保持不变。
+- `/health.wiki_queue` 新增 depth/capacity/warning、enqueued/processed/saturated/timed_out/canceled、last/max wait；52/64 起限频告警，低于阈值复位。
+- `saturated` 是真拒绝；`timed_out`/`canceled` 仅表示调用方停止等待，任务可能仍执行。
+- 定向回归通过：Go `WikiWorker|HandleHealth|RegisterPlatformRoutesServesContractedRoutes`、MCP Context；Web 16/16、typecheck。根 TODOS #18 已移入 Closed。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。

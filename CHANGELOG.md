@@ -4,6 +4,10 @@ All notable changes to WUPHF will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `/health.wiki_queue` now exposes wiki write-queue depth, capacity, lifetime enqueue/process/reject/timeout/cancel counters, and last/max queue wait. The worker logs once when depth reaches 80% of the 64-entry buffer and resets the warning after draining below it. Queue size and fail-fast behavior are unchanged.
+
 ### Security
 
 - Broker bearer-token auth is retained for the current single-user, loopback-only deployment. The token is a local capability boundary rather than user identity; the design must be revisited before non-loopback, hosted, or multi-user operation.

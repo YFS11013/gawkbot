@@ -974,9 +974,7 @@ func (w *WikiWorker) CreateRichArtifact(ctx context.Context, artifact RichArtifa
 		CommitMsg: commitMsg,
 		ReplyCh:   make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return RichArtifact{}, "", 0, ErrQueueSaturated
 	}
 	select {
@@ -986,6 +984,7 @@ func (w *WikiWorker) CreateRichArtifact(ctx context.Context, artifact RichArtifa
 		// return AttachedToNotebookEntry to the caller without a re-read.
 		return result.RichArtifact, result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return RichArtifact{}, "", 0, fmt.Errorf("visual artifact: write timed out after %s; operation may still complete", wikiWriteTimeout)
 	}
 }
@@ -1010,15 +1009,14 @@ func (w *WikiWorker) PromoteRichArtifact(ctx context.Context, actorSlug, id, tar
 		CommitMsg: commitMsg,
 		ReplyCh:   make(chan wikiWriteResult, 1),
 	}
-	select {
-	case w.requests <- req:
-	default:
+	if !w.tryEnqueue(req) {
 		return RichArtifact{}, "", 0, ErrQueueSaturated
 	}
 	select {
 	case result := <-req.ReplyCh:
 		return result.RichArtifact, result.SHA, result.BytesWritten, result.Err
 	case <-waitCtx.Done():
+		w.recordWaitFailure(waitCtx.Err())
 		return RichArtifact{}, "", 0, fmt.Errorf("visual artifact: promote timed out after %s; operation may still complete", wikiWriteTimeout)
 	}
 }

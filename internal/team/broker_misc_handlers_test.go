@@ -41,6 +41,13 @@ func TestHandleHealth_ReturnsOKAndVersionFields(t *testing.T) {
 			t.Errorf("missing field %q", k)
 		}
 	}
+	if _, ok := got["wiki_queue"]; !ok {
+		t.Errorf("missing field %q", "wiki_queue")
+	}
+	wikiQueue, _ := got["wiki_queue"].(map[string]any)
+	if wikiQueue["capacity"] != float64(wikiRequestBuffer) {
+		t.Errorf("wiki_queue.capacity: want %d, got %v", wikiRequestBuffer, wikiQueue["capacity"])
+	}
 	build, _ := got["build"].(map[string]any)
 	if _, ok := build["version"]; !ok {
 		t.Errorf("missing build.version")

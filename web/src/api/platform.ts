@@ -10,6 +10,19 @@ export interface VersionInfo {
   build_timestamp: string;
 }
 
+export interface WikiQueueStats {
+  depth: number;
+  capacity: number;
+  enqueued: number;
+  processed: number;
+  saturated: number;
+  timed_out: number;
+  canceled: number;
+  last_wait_ms: number;
+  max_wait_ms: number;
+  warning: boolean;
+}
+
 export interface HealthResponse {
   status: string;
   session_mode: string;
@@ -21,6 +34,8 @@ export interface HealthResponse {
   memory_backend_active: string;
   memory_backend_ready: boolean;
   build: VersionInfo;
+  wiki_ready: boolean;
+  wiki_queue: WikiQueueStats;
 }
 
 export interface RuntimePrereq {

@@ -97,6 +97,13 @@ func TestWikiWorkerEnqueueHappyPath(t *testing.T) {
 	// Runtime: re-serializing to a map and confirming keys would be brittle; the
 	// struct shape itself is the test. Treat this line as a readability anchor.
 	_ = evt
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && worker.QueueStats().Processed == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if stats := worker.QueueStats(); stats.Enqueued != 1 || stats.Processed != 1 {
+		t.Fatalf("queue counters = %+v", stats)
+	}
 }
 
 func TestWikiWorkerQueueSaturation(t *testing.T) {
@@ -114,8 +121,9 @@ func TestWikiWorkerQueueSaturation(t *testing.T) {
 	worker.running.Store(true)
 	defer worker.running.Store(false)
 
-	// Act — fill the buffer, then overflow.
-	for i := 0; i < wikiRequestBuffer; i++ {
+	// Act — fill the buffer through the same instrumentation point production
+	// uses, then overflow.
+	for i := range wikiRequestBuffer {
 		req := wikiWriteRequest{
 			Slug:    "cos",
 			Path:    "team/people/x.md",
@@ -123,19 +131,91 @@ func TestWikiWorkerQueueSaturation(t *testing.T) {
 			Mode:    "create",
 			ReplyCh: make(chan wikiWriteResult, 1),
 		}
-		select {
-		case worker.requests <- req:
-		default:
+		if !worker.tryEnqueue(req) {
 			t.Fatalf("buffer filled early at %d", i)
 		}
 	}
-	// Overflow request should get saturated error.
+	before := worker.QueueStats()
+	if before.Depth != wikiRequestBuffer || before.Enqueued != wikiRequestBuffer || !before.Warning || !worker.queueWarned.Load() {
+		t.Fatalf("full queue stats = %+v, warned=%v", before, worker.queueWarned.Load())
+	}
+
 	_, _, err := worker.Enqueue(context.Background(), "cos", "team/people/overflow.md",
 		"x", "create", "overflow")
 
-	// Assert
+	// Assert — saturation is visible and does not change queue depth.
 	if !errors.Is(err, ErrQueueSaturated) {
 		t.Fatalf("expected ErrQueueSaturated, got %v", err)
+	}
+	after := worker.QueueStats()
+	if after.Saturated != 1 || after.Depth != wikiRequestBuffer {
+		t.Fatalf("saturation stats = %+v", after)
+	}
+}
+
+func TestWikiWorkerQueueWarningThreshold(t *testing.T) {
+	worker := NewWikiWorker(nil, nil)
+	worker.running.Store(true)
+	defer worker.running.Store(false)
+	for i := range wikiQueueWarningDepth {
+		if !worker.tryEnqueue(wikiWriteRequest{ReplyCh: make(chan wikiWriteResult, 1)}) {
+			t.Fatalf("queue rejected request before warning threshold at %d", i)
+		}
+	}
+	stats := worker.QueueStats()
+	if stats.Depth != 52 || !stats.Warning || !worker.queueWarned.Load() {
+		t.Fatalf("80%% warning stats = %+v, warned=%v", stats, worker.queueWarned.Load())
+	}
+	<-worker.requests
+	worker.recordQueueWait(wikiWriteRequest{})
+	if worker.queueWarned.Load() {
+		t.Fatal("queue warning did not reset after draining below 80%")
+	}
+}
+
+func TestWikiWorkerQueueWaitTimeoutAndCancellationStats(t *testing.T) {
+	t.Run("deadline counts as timed out", func(t *testing.T) {
+		worker := NewWikiWorker(nil, nil)
+		worker.running.Store(true)
+		defer worker.running.Store(false)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+		defer cancel()
+		_, _, err := worker.Enqueue(ctx, "cos", "team/people/x.md", "x", "create", "timeout")
+		if err == nil {
+			t.Fatal("expected write timeout")
+		}
+		if got := worker.QueueStats(); got.TimedOut != 1 || got.Canceled != 0 || got.Enqueued != 1 {
+			t.Fatalf("timeout stats = %+v", got)
+		}
+	})
+
+	t.Run("caller cancellation is separate", func(t *testing.T) {
+		worker := NewWikiWorker(nil, nil)
+		worker.running.Store(true)
+		defer worker.running.Store(false)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, _, err := worker.Enqueue(ctx, "cos", "team/people/x.md", "x", "create", "cancel")
+		if err == nil {
+			t.Fatal("expected canceled write")
+		}
+		if got := worker.QueueStats(); got.TimedOut != 0 || got.Canceled != 1 || got.Enqueued != 1 {
+			t.Fatalf("cancellation stats = %+v", got)
+		}
+	})
+}
+
+func TestWikiWorkerQueueWaitStats(t *testing.T) {
+	worker := NewWikiWorker(nil, nil)
+	worker.recordQueueWait(wikiWriteRequest{QueuedAt: time.Now().Add(-5 * time.Millisecond)})
+	first := worker.QueueStats()
+	if first.LastWaitMS < 5 || first.MaxWaitMS < 5 {
+		t.Fatalf("wait stats = %+v", first)
+	}
+	worker.recordQueueWait(wikiWriteRequest{QueuedAt: time.Now().Add(-15 * time.Millisecond)})
+	second := worker.QueueStats()
+	if second.LastWaitMS < 15 || second.MaxWaitMS < 15 || second.MaxWaitMS < first.MaxWaitMS {
+		t.Fatalf("wait stats did not retain max: first=%+v second=%+v", first, second)
 	}
 }
 

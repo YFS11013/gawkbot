@@ -1146,6 +1146,18 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.46 Wiki 写队列先观测，不调容量（2026-11-27）
+
+**问题**：wiki worker 的 64 项缓冲已存在多年，但生产只有 `QueueLength()` 诊断方法，没有调用者；饱和、超时、取消和排队时长都不可见。没有证据支持直接扩大 buffer 或加隐藏重试。
+
+**决定**：所有生产队列提交统一经过 `tryEnqueue`，保留原 fail-fast 语义；`/health.wiki_queue` 输出瞬时 depth/capacity/warning 与进程生命周期 enqueued/processed/saturated/timed_out/canceled、last/max wait。达到 52/64（80%）时限频日志，低于阈值后复位。
+
+**口径**：`saturated` 是真正被拒绝的写入；`timed_out`/`canceled` 只表示调用方停止等待，已入队任务可能仍会执行。`processed` 是 drain 完成处理的请求数，不代表业务成功。buffer 仍为 64，不引入自动重试。
+
+**回归**：80% 阈值与复位、满队列溢出、deadline 与 caller cancellation 分流、last/max wait、`/health` wire shape。后续若真实饱和度或等待时长持续升高，再依据指标决定扩容、背压或拆分队列。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

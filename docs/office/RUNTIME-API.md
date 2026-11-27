@@ -1135,3 +1135,18 @@ scorecard §4.5 的那半句缺陷已经说得很准：**「重投路径不查�
 | `context_capture` / `context_promote` | 同上 | 它们写的是 notebook/晋升，属 wiki 侧，不再按「只许 markdown」拒绝 |
 
 不改的：`context_lookup` 在 gbrain 下仍走 gbrain 检索（那是检索层的选择），`team_learning_*` 仍随 markdown 记忆日志。测试：`TestConfigureServerToolsBackendMatrix` 新增 `gbrain/office/wiki-live` 用例（两套工具共存）；既有 gbrain 用例用空 `WUPHF_WIKI_AVAILABLE` 保持旧契约。
+
+### 14.18 Wiki 写队列可观测性（2026-11-27）
+
+`GET /health` 在 `wiki_ready` 之外新增 `wiki_queue`。所有生产写入入口（标准 wiki、human、notebook、artifact/rich artifact、fact/entity/playbook/learning/lint、archive sweep、index mutation）统一经过 `tryEnqueue`，保留 64 项缓冲与满队列立即返回 `ErrQueueSaturated` 的行为。
+
+| 字段 | 口径 |
+|---|---|
+| `depth` / `capacity` | 当前等待请求数 / 固定 64 |
+| `warning` | `depth >= 52`（80%）；日志每个高水位 episode 只记一次，低于阈值复位 |
+| `enqueued` / `processed` | 进程生命周期成功入队 / drain 已处理请求数；processed 不代表业务成功 |
+| `saturated` | 因队列满而真正被拒绝的写入数 |
+| `timed_out` / `canceled` | 调用方分别因 deadline 或主动 cancel 停止等待；已入队任务可能仍会执行 |
+| `last_wait_ms` / `max_wait_ms` | 最近一次 / 进程生命周期最大入队到开始处理耗时 |
+
+判据：`TestWikiWorkerQueueSaturation`、`TestWikiWorkerQueueWarningThreshold`、`TestWikiWorkerQueueWaitTimeoutAndCancellationStats`、`TestWikiWorkerQueueWaitStats`、`TestHandleHealth_ReturnsOKAndVersionFields`。本次不扩大 buffer、不加隐藏重试；后续调参必须依据生产 depth、warning、wait 与 reject 数据。
