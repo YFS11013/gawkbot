@@ -221,6 +221,12 @@ WebSocket and direct fallback paths need it. That is why `/api-token` is guarded
 by loopback `RemoteAddr` and loopback `Host`, and why a desktop host should not
 create a second token delivery mechanism through native shell bindings.
 
+**Decision (2026-11-27):** Retain bearer-token auth for the current single-user,
+loopback-only broker. The token is a local capability boundary, not a user
+identity. Revisit the design before any non-loopback, hosted, or multi-user
+deployment; until then, do not relax token validation or the loopback Host and
+RemoteAddr guards on token-delivery endpoints.
+
 ## Coexistence With Workspace Ports
 
 Multiple local Wuphf instances coexist by using workspace-bound port pairs.

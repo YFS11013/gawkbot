@@ -28,16 +28,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-### 2. Decide whether to rip broker auth entirely (separate design pass)
-
-**What:** Evaluate whether local broker bearer-token auth is justified for the single-user, single-machine threat model.
-
-**Current evidence:** Auth remains an explicit contract in `internal/team/broker_auth.go:64-100` and `docs/architecture/broker-contract.md:188-218`; no later decision to remove it was found.
-
-**Trigger to revisit:** When the auth surface feels disproportionate to the threat, or before a hosted/multi-user version changes the threat model.
-
----
-
 ### 3. Post-MVP: shared API keys via `~/.wuphf-spaces/keys.json` symlink
 
 **What:** Evaluate a global key file or fallback so key rotation does not require updating every workspace.
@@ -100,3 +90,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **20 (approval tests). requireTeamActionApproval terminal branches:** Completed. `approvalWaiter` isolates timeout/poll/audit timing; `internal/teammcp/actions_approval_test.go` covers timeout, reject, cancel, and approve with deterministic short timers (`internal/teammcp/actions.go:83-170`).
 - **19 (duplicate in old list). BLOCKING badge WCAG AA in nex-dark:** Completed. Remeasured `.badge-yellow` at 4.278:1; `nex-dark` now uses `--warning-300` for 8.998:1. Regression parses the real theme/rule declarations in `web/src/lib/badgeContrast.test.ts`; Chromium computed-style verification matches.
 - **19. Premise #3 closure design pass:** Completed by removing completion enforcement, not by synthesizing satisfaction. Memory workflow remains non-blocking evidence; the override write path is removed and historical override JSON stays readable. Regression: `TestBrokerMemoryWorkflowDoesNotBlockCompletion` preserves `pending` evidence on a `done` task.
+- **2. Broker auth retention:** Completed by decision. Keep bearer-token auth for the current single-user, loopback-only broker. It is a local capability boundary, not user identity. Revisit before any non-loopback, hosted, or multi-user deployment; do not relax token delivery or Host/RemoteAddr guards in the meantime.

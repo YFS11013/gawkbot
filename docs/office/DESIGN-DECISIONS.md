@@ -1136,6 +1136,16 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 ---
 
+### 9.45 Broker bearer-token auth 保留（2026-11-27）
+
+**决定**：当前单用户、仅监听 loopback 的 broker 保留 bearer-token auth，不拆除。token 是“本机调用方能力边界”，不是用户身份；actor 与路由权限仍是独立层。
+
+**理由**：本机其他进程与恶意网页仍可能尝试调用 broker API；loopback 绑定不能替代 token，`/api-token`、`/web-token` 的 Host/RemoteAddr guards 也依赖这条边界。立即拆除没有可量化收益，却会缩小未来安全演进空间。
+
+**复核触发**：任何非 loopback 监听、hosted/multi-user 形态、token 交付机制变化或真实鉴权摩擦投诉。届时重新设计身份、授权与 token 生命周期；在此之前不放宽 token 校验、query-token SSE 或 DNS-rebinding 防护。
+
+---
+
 ## 10. 外部调研：多智能体能跑到哪（2026-11-01）
 
 调研目的是回答"这套办公室适合干什么"，来源为三篇一手工程文与一组行业数据。结论与我们当天演练的观察一致，因此不入待办，只作设计判据。

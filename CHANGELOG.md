@@ -4,6 +4,10 @@ All notable changes to WUPHF will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Broker bearer-token auth is retained for the current single-user, loopback-only deployment. The token is a local capability boundary rather than user identity; the design must be revisited before non-loopback, hosted, or multi-user operation.
+
 ### Fixed
 
 - Memory workflow evidence no longer blocks task completion. The gate only covered research-shaped tasks, was bypassed by other terminal paths, and left real production tasks `done` with `pending` evidence; bots also had no MCP override path. The completion check and override write fields are removed, while lookup/capture/promote recording, reconciliation, and historical override reads remain. A broker regression completes a required `pending` workflow without fabricating `satisfied` evidence.

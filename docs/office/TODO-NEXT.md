@@ -723,6 +723,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### Broker auth 保留决策（2026-11-27，已定案）
+
+- 用户拍板保留当前 bearer-token auth；不拆单用户本机鉴权。
+- token 是本机调用能力边界，不是用户身份；actor 与路由权限仍独立。
+- 复核触发：非 loopback、hosted/multi-user、token 交付变化或真实鉴权摩擦。此次仅文档决策，无代码、测试或部署变更。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。
