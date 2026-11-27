@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | 工作树构建（HEAD `6cfaffe` + 本轮任务包/审阅可见性修复），SHA256 `7ce9c8515b6a22afb37c8e4bd5e507ceb01e1e50de24a2262981b56e41d6b1f6`，2026-11-27 13:55 部署，PID `3712`；回滚 `gawkbot-fix.exe.bak-packet-review-20261127` |
+| 当前二进制 | `4c7adbfd` 对应工作树构建（任务包/审阅可见性修复），SHA256 `7ce9c8515b6a22afb37c8e4bd5e507ceb01e1e50de24a2262981b56e41d6b1f6`，2026-11-27 13:55 部署，PID `3712`；回滚 `gawkbot-fix.exe.bak-packet-review-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 | skill gate | `WUPHF_SKILL_GATE_MODEL=perplexity/pplx-decider-v1.3:free`，2026-11-27 切换；Decisions 探针 891ms、cost=0，阈值暂沿用 v1.2 calibration |
 
@@ -938,3 +938,11 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 验证：`/health` ok、`wiki_ready=true`、`provider_model=opencode-go/hy4-flash-free`、5 成员；`due_only=true` 为 0；`DRIFT: none`（16 job / 4 计划任务 / 1 运行中二进制）。
 - 真人唤醒冒烟：`msg-4269` → cos `msg-4270`；latency `status=ok total_ms=40565`。
 - 两项修复的定向回归已在部署前通过；生产二进制 hash 与构建件一致。
+
+### 生产回归：长 details 与跨频道审阅快照（2026-11-27）
+
+- 修复提交 `4c7adbfd` 已部署；生产任务 `ACMER-4273` 的 details 为 6589 字，含 120 段校验文本和尾部标记 `PACKET_TAIL_7F3A9C`。
+- `data-keeper` 在计划阶段明确读到 001–120 全部段落和尾部契约；交付物逐字包含标记与 `full_details_seen=true`，证明活动任务包不再按 4096 字截断。
+- 首次决策因第三节用 learning/proof 冒充审阅 brief 证据被退回；修正为“作者侧无法观察，待独立审阅确认”后批准。
+- 自动审阅任务 `ACMER-4313`（@cos）的 brief 实测包含 `channel=data-keeper__human`、`status=done`、`lifecycle_state=approved`、`review_state=approved`、`verification=true` 与完整 artifacts；审阅报告据此判定 4/4 通过、0 阻断、0 一般，并独立确认验证点二成立。
+- 主任务与审阅任务均 `done/approved`，`verification_result.pass=true`；证据文件为 `team/reviews/packet-review-prod-2026-11-27.md` 与 `team/reviews/ACMER-4273.md`。
