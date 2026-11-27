@@ -1110,7 +1110,7 @@ Journey 3（`core-loop-runs/2026-11-09-journey3/`，预注册 `dc62efb`）得 **
 
 **决定**：新增 additive `definition.artifact_paths[]`，保留 `artifact_path` 作为主路径与旧数据兼容。broker 归一化时校验白名单、去重，并让单字段继续指向集合首项；旧 JSON 不迁移。写入授权、MCP 自动解析、兄弟/顶层重复守卫、容器守卫都读取完整集合。多文件任务完成时，`artifacts[]` 必须包含每个声明路径，只交一个文件不能关单。
 
-**边界**：无 `task_id` 的人工授权写入仍是独立通道，也不把多文件自动拆成多个任务。J33 已验证“单任务、两文件、零额外授权往返”：双路径 P1 均 409，H2 前零 commit，H2 后两文件均由同一 `JOURN-3` 任务门写入且不带 `human_request`，决策卡列双路径，4 步内 `done/approved`；单页缺失拒绝分支未观察，由单测覆盖。生产已于 2026-11-27 07:25 部署 `4680d1a`，`DRIFT: none`，双路径 API 冒烟与真人唤醒通过。**UI 已补齐**：任务详情读取 `artifacts[]`，回退旧 `artifact`，展示完整 Delivered files 列表、Primary 标记与 wiki 链接；组件/类型检查及 Chromium 实机验证通过。
+**边界**：无 `task_id` 的人工授权写入仍是独立通道，也不把多文件自动拆成多个任务。J33 已验证“单任务、两文件、零额外授权往返”：双路径 P1 均 409，H2 前零 commit，H2 后两文件均由同一 `JOURN-3` 任务门写入且不带 `human_request`，决策卡列双路径，4 步内 `done/approved`；单页缺失拒绝分支未观察，由单测覆盖。生产已于 2026-11-27 07:25 部署 `4680d1a`，`DRIFT: none`，双路径 API 冒烟与真人唤醒通过。**UI 已补齐并部署**：任务详情读取 `artifacts[]`，回退旧 `artifact`，展示完整 Delivered files 列表、Primary 标记与 wiki 链接；组件/类型检查、隔离 Chromium 与生产 Chromium 实测均通过。
 
 **完成参数边界（2026-11-27）**：`artifact_paths` 是定义期授权集合，不是完成参数。J33 的模型在 `complete` 传该字段，MCP 此前静默忽略，随后因缺主 `artifact_path` 吃 DoD 409。现在 `complete`/`approve` 带 `artifact_paths` 立即拒绝并指明应传 `artifact_path`；schema 同步标记 define/create-only，避免同一错误继续浪费模型轮次。`5f2f3bd` 已于 2026-11-27 08:58 部署生产，真实 `mcp-team` stdio 探针验证该错误路径，`DRIFT: none`，真人唤醒通过。
 

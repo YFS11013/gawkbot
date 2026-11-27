@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `5f2f3bd` 构建，SHA256 `84a6ae8d…`，2026-11-27 08:58 部署，PID `2392`；回滚 `gawkbot-fix.exe.bak-mcp-contract-20261127` |
+| 当前二进制 | `66114de` 构建，SHA256 `320377c3…`，2026-11-27 09:22 部署，PID `38980`；回滚 `gawkbot-fix.exe.bak-ui-artifacts-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -673,12 +673,13 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 ---
 
 
-### 前端多文件展示（2026-11-27，已实现，待构建部署）
+### 前端多文件展示（2026-11-27，已实现并部署）
 
 - `Task` wire 类型新增 `artifacts[]`；`TaskDocument` 归一化完整集合，并回退旧 `artifact`。
 - 任务详情 Details 新增 Delivered files 列表：wiki 路径可点击、主文件标记 Primary、非 wiki artifact id 以 code 展示。
 - 组件与文档归一化回归 29/29 通过，`bun run typecheck` 通过；Chromium 实际渲染与链接跳转已验证。
-- 下一步：`web bun run build` 后重建主二进制并部署，生产才能看到新 UI。
+- 生产部署 `66114de`：Web 资产构建 + 主二进制重建，SHA256 `320377c3b4fcdc3845a8811a38ebc313cf80c4399432936ac8483b3e50a6dd5f`，PID `38980`；回滚 `gawkbot-fix.exe.bak-ui-artifacts-20261127`。`/health` ok、`DRIFT: none`。
+- 生产 Chromium 实测 `ACMER-4092`：Details 展开后显示两个交付文件、Primary 标记与可点击 wiki 链接；验证后任务已 archived，两个临时 wiki 页已删除。
 
 ---
 
