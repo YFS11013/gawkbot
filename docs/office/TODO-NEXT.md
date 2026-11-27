@@ -543,7 +543,7 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `66114de` 构建，SHA256 `320377c3…`，2026-11-27 09:22 部署，PID `38980`；回滚 `gawkbot-fix.exe.bak-ui-artifacts-20261127` |
+| 当前二进制 | `dd2ee42` 构建，SHA256 `a0aad42b…`，2026-11-27 09:42 部署，PID `24832`；回滚 `gawkbot-fix.exe.bak-approval-tests-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
@@ -692,11 +692,13 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
-### 审批终态测试补全（2026-11-27，已修，待部署）
+### 审批终态测试补全（2026-11-27，已修并部署）
 
 - `requireTeamActionApproval` 的轮询/计时/审计边界提取为 `approvalWaiter`；生产默认值仍为 30 分钟 timeout、1.5 秒轮询与真实 broker 审计。
 - 新增确定性回归：timeout、reject、cancel、approve；不等待真实 30 分钟，不需要 live broker。
 - `go test ./internal/teammcp -run 'Action|Approval' -count=1` 通过；根 TODOS 对应开放项已移入 Closed。
+- 生产部署 `dd2ee42`：SHA256 `a0aad42ba48764979777707c76335dc3bbdc6acc16e19ebd31acf61d2a9a96d3`，PID `24832`；回滚 `gawkbot-fix.exe.bak-approval-tests-20261127`。`/health` ok、`DRIFT: none`、真人 `msg-4137` 唤醒 cos `status=ok`。
+- 部署首次替换时旧 broker 仍锁住 exe，Copy-Item 失败且旧进程已停；确认 7892 无监听后从新二进制恢复，09:42 心跳、健康、漂移与唤醒均通过。
 
 ---
 
