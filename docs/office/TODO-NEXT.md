@@ -543,8 +543,9 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 | 项 | 值 |
 |---|---|
 | 启动命令 | `gawkbot-fix.exe --broker-port 7892 --provider opencode --no-open` |
-| 当前二进制 | `dbfd03c` 构建，SHA256 `ac454ecb…`，2026-11-27 12:00 部署，PID `65600`；回滚 `gawkbot-fix.exe.bak-staleness-20261127` |
+| 当前二进制 | `dbfd03c` 构建，SHA256 `ac454ecb…`，2026-11-27 12:00 部署，13:17 重启应用 skill gate 新模型，PID `66104`；回滚 `gawkbot-fix.exe.bak-staleness-20261127` |
 | 模型 | `WUPHF_OPENCODE_MODEL=opencode-go/hy4-flash-free`（用户级环境变量 + 看门狗脚本 + J29 隔离工作区启动参数三处一致，2026-11-20 起）；看门狗兜底不变 `opencode-go/iceman-contributor-free`。探活：`opencode models` 有该 id，`opencode run --model opencode-go/hy4-flash-free "只回复OK"` 14.49s 返回 `OK`。**2026-11-20 15:46 按看门狗配方手工重启生产生效**：`/health` 的 `provider_model=opencode-go/hy4-flash-free`；人消息唤醒 15:46:53 `stage=started` → 15:47:16 `status=ok`（14s/23s）。17:03 从 HEAD 重建并再次部署（`sha256 b91562e9…`，`scheduler: loop started` 17:03:29，当前 token `04ed1abf…`）。**漂移门已清：`DRIFT: none`（比对 16 个 job、4 个计划任务、1 个运行中二进制）**。历史：2026-11-10 起 longcat-2.5-free；`crouton-alpha-free` 已被上游撤掉（§9.21）；2026-11-11 用户拍板继续用免费模型，不换付费（DESIGN-DECISIONS §9.29） |
+| skill gate | `WUPHF_SKILL_GATE_MODEL=perplexity/pplx-decider-v1.3:free`，2026-11-27 切换；Decisions 探针 891ms、cost=0，阈值暂沿用 v1.2 calibration |
 
 | broker token | `%TEMP%\wuphf-broker-token-7892`，**每次重启都变** |
 | 桥 | Windows 计划任务跑 `forex-bridge-run.vbs`，每 6 小时；健康时无 `wiki/team/alerts.md` |

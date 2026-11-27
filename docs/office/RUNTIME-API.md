@@ -824,7 +824,9 @@ POST /skills/compile {"dry_run":true,"scope_path":"team/reviews"}
 
 gate 有自己的 30 s 超时（文本路径的 180 s 是给生成用的）。`RunDecisionsCtx`（`internal/provider/decisions.go`）按文档要求做类型检查：`answers.<id>.type` 不是 `noul`、或 `noul` 缺失，一律报错而不是取零值——否则「拿不准」会变成「否」。
 
-配置（`~/.wuphf/data/broker-watchdog.ps1`）：`WUPHF_SKILL_GATE_MODEL='perplexity/pplx-decider-flash-v1.2'`，key 取用户级 `OPENROUTER_API_KEY`。不设 `WUPHF_SKILL_GATE_MODEL` 即完全关闭 gate，行为退回 14.8。
+配置（`~/.wuphf/data/broker-watchdog.ps1`）：`WUPHF_SKILL_GATE_MODEL='perplexity/pplx-decider-v1.3:free'`，key 取用户级 `OPENROUTER_API_KEY`。不设 `WUPHF_SKILL_GATE_MODEL` 即完全关闭 gate，行为退回 14.8。
+
+**2026-11-27 切换**：操作员指定 `perplexity/pplx-decider-v1.3:free`。该 ID 已出现在 OpenRouter `output_modalities=decisions` 目录；真实 `POST /api/alpha/decisions` 探针返回 HTTP 200、`type=noul`、`p=0.98767`、891 ms、cost=0，响应 model 为 `perplexity/pplx-decider-v1.3-20261112`。阈值暂沿用 v1.2 的 0.50/0.30 calibration，需继续观察真实分布。
 
 **实跑**（broker 重启后、缓存里 `team/companies` 已剔除）：
 
