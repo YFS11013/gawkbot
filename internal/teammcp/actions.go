@@ -80,6 +80,95 @@ const grantApprovalMarker = "grant"
 //
 // The point: a prompt-injected bot cannot send email, write to a CRM, or
 // post a Slack message without the human explicitly clicking approve.
+// approvalWaiter isolates the timing and broker polling boundary of the
+// approval gate. Production uses the real broker functions; tests inject short
+// timers and an in-memory poller so timeout/reject/cancel paths do not require
+// a 30-minute wait or a live broker.
+type approvalWaiter struct {
+	timeout      time.Duration
+	pollInterval time.Duration
+	poll         func(context.Context, string) (brokerInterviewAnswerResponse, error)
+	audit        func(context.Context, team.ApprovalAuditEntry)
+}
+
+func defaultApprovalWaiter() approvalWaiter {
+	return approvalWaiter{
+		timeout:      actionApprovalTimeout,
+		pollInterval: actionApprovalPollInterval,
+		poll: func(ctx context.Context, requestID string) (brokerInterviewAnswerResponse, error) {
+			var result brokerInterviewAnswerResponse
+			path := "/interview/answer?id=" + url.QueryEscape(requestID)
+			err := brokerGetJSON(ctx, path, &result)
+			return result, err
+		},
+		audit: brokerPostApprovalAudit,
+	}
+}
+
+func (w approvalWaiter) wait(ctx context.Context, requestID, issueID, requestedAt, platform, actionID string, auditBase team.ApprovalAuditEntry) (approvalContext, error) {
+	timeout := time.After(w.timeout)
+	ticker := time.NewTicker(w.pollInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return approvalContext{}, ctx.Err()
+		case <-timeout:
+			audit := auditBase
+			audit.Outcome = team.ApprovalOutcomeTimedOut
+			audit.OutcomeSummary = fmt.Sprintf("timed out waiting for human approval after %s", w.timeout)
+			w.audit(ctx, audit)
+			return approvalContext{}, fmt.Errorf("timed out waiting for human approval of %s on %s", actionID, platform)
+		case <-ticker.C:
+			result, err := w.poll(ctx, requestID)
+			if err != nil {
+				return approvalContext{}, fmt.Errorf("poll approval: %w", err)
+			}
+			switch strings.ToLower(strings.TrimSpace(result.Status)) {
+			case "canceled", "cancelled":
+				audit := auditBase
+				audit.Outcome = team.ApprovalOutcomeCancelled
+				audit.OutcomeSummary = "human cancelled approval"
+				w.audit(ctx, audit)
+				return approvalContext{}, fmt.Errorf("human approval canceled for %s on %s", actionID, platform)
+			case "not_found":
+				return approvalContext{}, fmt.Errorf("human approval request not found for %s on %s", actionID, platform)
+			}
+			if result.Answered == nil {
+				continue
+			}
+			answeredAt := strings.TrimSpace(result.Answered.AnsweredAt)
+			if answeredAt == "" {
+				answeredAt = time.Now().UTC().Format(time.RFC3339Nano)
+			}
+			choice := strings.ToLower(strings.TrimSpace(result.Answered.ChoiceID))
+			switch choice {
+			case "approve", "approve_with_note", "confirm_proceed":
+				return approvalContext{
+					RequestID:   requestID,
+					IssueID:     issueID,
+					RequestedAt: requestedAt,
+					AnsweredAt:  answeredAt,
+				}, nil
+			}
+			reason := strings.TrimSpace(result.Answered.CustomText)
+			if reason == "" {
+				reason = strings.TrimSpace(result.Answered.ChoiceText)
+			}
+			if reason == "" {
+				reason = choice
+			}
+			audit := auditBase
+			audit.Outcome = team.ApprovalOutcomeRejected
+			audit.AnsweredAt = answeredAt
+			audit.OutcomeSummary = reason
+			w.audit(ctx, audit)
+			return approvalContext{}, fmt.Errorf("human rejected %s on %s: %s", actionID, platform, reason)
+		}
+	}
+}
+
 func requireTeamActionApproval(ctx context.Context, slug, channel string, args TeamActionExecuteArgs, preApproved bool, actionCard *actionCardPayload, connectionUnverified bool) (approvalContext, error) {
 	if args.DryRun {
 		return approvalContext{}, nil
@@ -187,10 +276,6 @@ func requireTeamActionApproval(ctx context.Context, slug, channel string, args T
 		return approvalContext{}, fmt.Errorf("approval request did not return an ID")
 	}
 
-	timeout := time.After(actionApprovalTimeout)
-	ticker := time.NewTicker(actionApprovalPollInterval)
-	defer ticker.Stop()
-
 	platform := strings.TrimSpace(args.Platform)
 	if platform == "" {
 		platform = "unknown"
@@ -199,7 +284,6 @@ func requireTeamActionApproval(ctx context.Context, slug, channel string, args T
 	if actionID == "" {
 		actionID = "unknown"
 	}
-
 	auditBase := team.ApprovalAuditEntry{
 		ApprovalRequestID: created.ID,
 		TaskID:            strings.TrimSpace(args.IssueID),
@@ -211,64 +295,7 @@ func requireTeamActionApproval(ctx context.Context, slug, channel string, args T
 		Channel:           channel,
 	}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return approvalContext{}, ctx.Err()
-		case <-timeout:
-			audit := auditBase
-			audit.Outcome = team.ApprovalOutcomeTimedOut
-			audit.OutcomeSummary = fmt.Sprintf("timed out waiting for human approval after %s", actionApprovalTimeout)
-			brokerPostApprovalAudit(ctx, audit)
-			return approvalContext{}, fmt.Errorf("timed out waiting for human approval of %s on %s", actionID, platform)
-		case <-ticker.C:
-			var result brokerInterviewAnswerResponse
-			path := "/interview/answer?id=" + url.QueryEscape(created.ID)
-			if err := brokerGetJSON(ctx, path, &result); err != nil {
-				return approvalContext{}, fmt.Errorf("poll approval: %w", err)
-			}
-			switch strings.ToLower(strings.TrimSpace(result.Status)) {
-			case "canceled", "cancelled":
-				audit := auditBase
-				audit.Outcome = team.ApprovalOutcomeCancelled
-				audit.OutcomeSummary = "human cancelled approval"
-				brokerPostApprovalAudit(ctx, audit)
-				return approvalContext{}, fmt.Errorf("human approval canceled for %s on %s", actionID, platform)
-			case "not_found":
-				return approvalContext{}, fmt.Errorf("human approval request not found for %s on %s", actionID, platform)
-			}
-			if result.Answered == nil {
-				continue
-			}
-			answeredAt := strings.TrimSpace(result.Answered.AnsweredAt)
-			if answeredAt == "" {
-				answeredAt = time.Now().UTC().Format(time.RFC3339Nano)
-			}
-			choice := strings.ToLower(strings.TrimSpace(result.Answered.ChoiceID))
-			switch choice {
-			case "approve", "approve_with_note", "confirm_proceed":
-				return approvalContext{
-					RequestID:   created.ID,
-					IssueID:     strings.TrimSpace(args.IssueID),
-					RequestedAt: requestedAt,
-					AnsweredAt:  answeredAt,
-				}, nil
-			}
-			reason := strings.TrimSpace(result.Answered.CustomText)
-			if reason == "" {
-				reason = strings.TrimSpace(result.Answered.ChoiceText)
-			}
-			if reason == "" {
-				reason = choice
-			}
-			audit := auditBase
-			audit.Outcome = team.ApprovalOutcomeRejected
-			audit.AnsweredAt = answeredAt
-			audit.OutcomeSummary = reason
-			brokerPostApprovalAudit(ctx, audit)
-			return approvalContext{}, fmt.Errorf("human rejected %s on %s: %s", actionID, platform, reason)
-		}
-	}
+	return defaultApprovalWaiter().wait(ctx, created.ID, args.IssueID, requestedAt, platform, actionID, auditBase)
 }
 
 // actionApprovalDedupeKey collapses retries of the same external-action

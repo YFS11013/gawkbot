@@ -88,15 +88,6 @@ Audited against the repository on 2026-11-27. Completed and superseded items mov
 
 ---
 
-### 20 (approval tests). requireTeamActionApproval timeout + reject branches are untested
-
-**What:** Add deterministic tests for the timeout and human-rejected terminal branches of `requireTeamActionApproval`.
-
-**Current evidence:** The branches remain at `internal/teammcp/actions.go:190-223,269`; direct tests in `internal/teammcp/actions_test.go:132-178` cover bypass cases, not these two outcomes.
-
-**Trigger to revisit:** Next refactor of `requireTeamActionApproval`, a security audit of the approval gate, or an incident where timeout/rejection behavior is unclear.
-
----
 
 ## Deferred
 
@@ -127,3 +118,4 @@ Items with known fixes but out of scope for the current branch. Each names the t
 - **14. TestList_ErrorIsSurfaced inert test:** Completed. The test now calls the real `runWorkspaceList`, captures `printError`, and asserts exit code, error text, and `List` invocation (`cmd/wuphf/workspace_test.go:827-861`).
 - **15. SystemSchedulesPanel vi.mock bug:** Obsolete. The referenced test/component no longer exists; the replacement routines UI uses `vi.hoisted` in `web/src/components/apps/RoutinesApp.test.tsx:8-11`.
 - **20 (event-log migration).** Obsolete. The per-event notebook auto-writer was removed (`internal/team/broker.go:1081-1105`) and replaced by verified-task learning distillation (`internal/team/task_distill.go:3-15`); the proposed `.events.jsonl` migration no longer applies.
+- **20 (approval tests). requireTeamActionApproval terminal branches:** Completed. `approvalWaiter` isolates timeout/poll/audit timing; `internal/teammcp/actions_approval_test.go` covers timeout, reject, cancel, and approve with deterministic short timers (`internal/teammcp/actions.go:83-170`).

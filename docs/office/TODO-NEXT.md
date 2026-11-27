@@ -692,6 +692,14 @@ prereg `4f161fd`（+ `d6ca54f` 记录赛前模型替换），被测 `52456d3`（
 
 ---
 
+### 审批终态测试补全（2026-11-27，已修，待部署）
+
+- `requireTeamActionApproval` 的轮询/计时/审计边界提取为 `approvalWaiter`；生产默认值仍为 30 分钟 timeout、1.5 秒轮询与真实 broker 审计。
+- 新增确定性回归：timeout、reject、cancel、approve；不等待真实 30 分钟，不需要 live broker。
+- `go test ./internal/teammcp -run 'Action|Approval' -count=1` 通过；根 TODOS 对应开放项已移入 Closed。
+
+---
+
 ### Journey 32（2026-11-26，通过并部署：Planning 零提前落盘）
 
 - prereg `256c76a`，被测 `c78d69d`（含 bot reopen 硬拒），隔离工作区 `journey32`。

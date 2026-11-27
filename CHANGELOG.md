@@ -6,6 +6,8 @@ All notable changes to WUPHF will be documented in this file.
 
 ### Fixed
 
+- External-action approval timeout, rejection, and cancellation paths now have deterministic unit coverage. `approvalWaiter` isolates polling, timing, and audit callbacks so tests do not wait 30 minutes or require a live broker; the production gate keeps the same request, timeout, audit, and error behavior. Tests: `TestApprovalWaiterTimeout`, `TestApprovalWaiterReject`, `TestApprovalWaiterCancel`, `TestApprovalWaiterApprove`.
+
 - The task detail rail now shows every delivered file, not only the legacy primary `artifact`. The web `Task` wire type reads `artifacts[]`, falls back to `artifact` for older tasks, deduplicates paths, marks the primary file, and links wiki paths to their canonical article. Component and document-normalization regressions cover multi-file, legacy, duplicate, and non-wiki artifact cases; the rendered task detail and link navigation were verified in Chromium.
 
 - `team_task` no longer silently ignores `artifact_paths` on completion actions. Journey 33's model passed the multi-path field to `complete`, then hit a later DoD error because the completion still requires the primary `artifact_path`. The MCP tool now rejects `artifact_paths` immediately on `complete`/`approve` with an actionable message, and the schema states that the field is `define/create` only. Tests cover both completion actions and the public schema contract.
