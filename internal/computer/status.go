@@ -143,15 +143,31 @@ func (in *Inspector) Inspect(ctx context.Context, rt RuntimeStatus, target Targe
 	if cached, ok := in.cachedReady(target); ok {
 		return cached
 	}
-	if stdout, _, err := in.Run(ctx, string(rt.Runtime), []string{"image", "inspect", Image}, DefaultTimeout); err == nil {
-		labels, id := inspectedImage(stdout)
-		s.Image = ImageLabelsMatch(labels)
-		s.ImageID = id
+	imageArgs := []string{"image", "inspect", Image}
+	containerArgs := []string{"inspect", target.ContainerName}
+	if rt.Runtime == RuntimeMsb {
+		imageArgs = []string{"image", "inspect", runtimeImage(rt.Runtime), "--format", "json"}
+		containerArgs = append(containerArgs, "--format", "json")
 	}
-	if stdout, _, err := in.Run(ctx, string(rt.Runtime), []string{"inspect", target.ContainerName}, DefaultTimeout); err == nil {
-		if rt.Runtime == RuntimeContainer {
-			applyAppleInspect(&s, stdout, target, in.Platform)
+	if stdout, _, err := in.Run(ctx, string(rt.Runtime), imageArgs, DefaultTimeout); err == nil {
+		if rt.Runtime == RuntimeMsb {
+			// msb runs the pinned upstream image; it carries no gawkbot labels,
+			// so its presence is the compatibility proof.
+			s.Image = true
+			s.ImageID = inspectedMsbImageID(stdout)
 		} else {
+			labels, id := inspectedImage(stdout)
+			s.Image = ImageLabelsMatch(labels)
+			s.ImageID = id
+		}
+	}
+	if stdout, _, err := in.Run(ctx, string(rt.Runtime), containerArgs, DefaultTimeout); err == nil {
+		switch rt.Runtime {
+		case RuntimeContainer:
+			applyAppleInspect(&s, stdout, target, in.Platform)
+		case RuntimeMsb:
+			applyMsbInspect(&s, stdout, target, in.Platform, rt.Runtime)
+		default:
 			applyDockerInspect(&s, stdout, target, in.Platform, rt.Runtime)
 		}
 	}
@@ -194,16 +210,16 @@ func (in *Inspector) Forget(target Target) {
 
 func (in *Inspector) probeDesktop(ctx context.Context, rt Runtime, target Target, s *Status) {
 	expected := "cua-driver " + CuaDriverVersion
-	version, _, err := in.Run(ctx, string(rt), CuaExecArgs([]string{"--version"}, target.ContainerName, false), DefaultTimeout)
+	version, _, err := in.Run(ctx, string(rt), CuaExecArgs(rt, []string{"--version"}, target.ContainerName, false), DefaultTimeout)
 	if err == nil && strings.TrimSpace(version) != expected {
 		err = &CommandError{Name: string(rt), Err: errString("expected " + expected + ", got " + strings.TrimSpace(version))}
 	}
 	if err == nil {
-		_, _, err = in.Run(ctx, string(rt), CuaExecArgs([]string{"status", "--socket", CuaSocket}, target.ContainerName, false), DefaultTimeout)
+		_, _, err = in.Run(ctx, string(rt), CuaExecArgs(rt, []string{"status", "--socket", CuaSocket}, target.ContainerName, false), DefaultTimeout)
 	}
 	if err == nil {
 		var health string
-		health, _, err = in.Run(ctx, string(rt), CuaExecArgs([]string{"call", "health_report", "{}", "--socket", CuaSocket}, target.ContainerName, false), 15*time.Second)
+		health, _, err = in.Run(ctx, string(rt), CuaExecArgs(rt, []string{"call", "health_report", "{}", "--socket", CuaSocket}, target.ContainerName, false), 15*time.Second)
 		if err == nil {
 			var report struct {
 				SchemaVersion string          `json:"schema_version"`
@@ -223,7 +239,11 @@ func (in *Inspector) probeDesktop(ctx context.Context, rt Runtime, target Target
 	// An empty log means XFCE and the driver are still starting; a real
 	// startup failure should be actionable in the panel.
 	s.DesktopError = truncate(err.Error(), 320)
-	if tail, _, logErr := in.Run(ctx, string(rt), []string{"exec", target.ContainerName, "tail", "-n", "4", "/var/log/supervisor/cua-driver.error.log"}, 4*time.Second); logErr == nil {
+	tailArgs := []string{"exec", target.ContainerName, "tail", "-n", "4", "/var/log/supervisor/cua-driver.error.log"}
+	if rt == RuntimeMsb {
+		tailArgs = []string{"exec", target.ContainerName, "--", "tail", "-n", "4", "/var/log/supervisor/cua-driver.error.log"}
+	}
+	if tail, _, logErr := in.Run(ctx, string(rt), tailArgs, 4*time.Second); logErr == nil {
 		if t := strings.TrimSpace(strings.Join(strings.Fields(tail), " ")); t != "" {
 			s.DesktopError = truncate(t, 320)
 		}
@@ -245,8 +265,25 @@ func firstNonEmpty(values ...string) string {
 
 // CuaExecArgs is the one authoritative `exec … cua-driver` argv, shared by
 // the inspector, the screenshot path, and the MCP bridge so identity, env,
-// and telemetry knobs never drift.
-func CuaExecArgs(args []string, container string, interactive bool) []string {
+// and telemetry knobs never drift. msb speaks a different exec grammar
+// (`--` before the command); interactive bridges add `-q` for byte-faithful
+// bidirectional stdio, which MCP's JSON-RPC line framing requires.
+func CuaExecArgs(rt Runtime, args []string, container string, interactive bool) []string {
+	if rt == RuntimeMsb {
+		out := []string{"exec"}
+		if interactive {
+			out = append(out, "-q")
+		}
+		out = append(out,
+			"-u", "cua",
+			"-e", "HOME=/home/cua",
+			"-e", "DISPLAY="+Display,
+			"-e", "CUA_DRIVER_INSTALL_CHANNEL=python_package",
+			"-e", "CUA_DRIVER_RS_TELEMETRY_ENABLED=0",
+			container, "--", CuaExecutable,
+		)
+		return append(out, args...)
+	}
 	out := []string{"exec"}
 	if interactive {
 		out = append(out, "-i")
@@ -469,6 +506,121 @@ func applyAppleInspect(s *Status, stdout string, target Target, platform string)
 		s.Security = "unsafe"
 	}
 	s.ViewerPassword = viewerPassword(d.Configuration.Environment)
+}
+
+// ── msb (microsandbox) inspect parsing ───────────────────────────────
+
+// msbInspect is the subset of `msb inspect --format json` the status check
+// reads. Field names mirror the wire JSON, which the CLI emits in a mix of
+// snake_case keys and enum-cased values ("Bind", "Running"); comparisons use
+// EqualFold for the values.
+type msbInspect struct {
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	UpdatedAt string `json:"updated_at"`
+	Config    struct {
+		Image struct {
+			Oci struct {
+				Reference string `json:"reference"`
+			} `json:"Oci"`
+		} `json:"image"`
+		ManifestDigest string            `json:"manifest_digest"`
+		Labels         map[string]string `json:"labels"`
+		Env            []struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		} `json:"env"`
+		Mounts []struct {
+			Type    string `json:"type"`
+			Host    string `json:"host"`
+			Guest   string `json:"guest"`
+			Options struct {
+				Readonly bool `json:"readonly"`
+			} `json:"options"`
+		} `json:"mounts"`
+		Network struct {
+			Ports []struct {
+				GuestPort int    `json:"guest_port"`
+				HostBind  string `json:"host_bind"`
+				HostPort  int    `json:"host_port"`
+				Protocol  string `json:"protocol"`
+			} `json:"ports"`
+		} `json:"network"`
+		Resources struct {
+			CPUs      int   `json:"cpus"`
+			MemoryMib int64 `json:"memory_mib"`
+		} `json:"resources"`
+		SecurityProfile   string `json:"security_profile"`
+		DeploymentProfile string `json:"deployment_profile"`
+	} `json:"config"`
+}
+
+// inspectedMsbImageID reads the digest of `msb image inspect --format json`.
+func inspectedMsbImageID(stdout string) string {
+	var parsed struct {
+		Digest string `json:"digest"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
+		return ""
+	}
+	return normalizeImageID(parsed.Digest)
+}
+
+func applyMsbInspect(s *Status, stdout string, target Target, platform string, rt Runtime) {
+	var d msbInspect
+	if err := json.Unmarshal([]byte(stdout), &d); err != nil {
+		return
+	}
+	if strings.EqualFold(d.Status, "running") {
+		s.Container = ContainerRunning
+		if started, err := time.Parse(time.RFC3339Nano, d.UpdatedAt); err == nil {
+			s.StartedAt = started
+		}
+	} else {
+		s.Container = ContainerStopped
+	}
+	ports := d.Config.Network.Ports
+	local := len(ports) == 1 && ports[0].GuestPort == internalViewerPort &&
+		loopback(ports[0].HostBind) && strings.EqualFold(ports[0].Protocol, "tcp")
+	if local {
+		s.Network = "loopback"
+		s.ViewerPort = ports[0].HostPort
+	} else {
+		s.Network = "unsafe"
+	}
+	reference := d.Config.Image.Oci.Reference
+	s.ImageMatches = reference == runtimeImage(rt) ||
+		(s.ImageID != "" && normalizeImageID(d.Config.ManifestDigest) == s.ImageID)
+	s.Managed = containerLabelsMatch(d.Config.Labels, target)
+	m := d.Config.Mounts
+	durable := len(m) == 1 && strings.EqualFold(m[0].Type, "bind") &&
+		sameWorkspaceSource(m[0].Host, platform, target.WorkspaceDir) &&
+		m[0].Guest == WorkspaceGuest && !m[0].Options.Readonly
+	if durable {
+		s.Persistence = "durable"
+	} else {
+		s.Persistence = "unsafe"
+	}
+	if MsbSecurityIsHardened(d) {
+		s.Security = "hardened"
+	} else {
+		s.Security = "unsafe"
+	}
+	for _, e := range d.Config.Env {
+		if e.Key == "VNC_PW" {
+			s.ViewerPassword = e.Value
+		}
+	}
+}
+
+// MsbSecurityIsHardened is the msb hardening contract. The microVM boundary
+// replaces the container namespace/capability surface, so what is checked is
+// the exact resource envelope and the single-tenant profiles msb applies.
+func MsbSecurityIsHardened(d msbInspect) bool {
+	return d.Config.Resources.CPUs == CPUs &&
+		d.Config.Resources.MemoryMib >= MemoryBytes/(1024*1024) &&
+		d.Config.SecurityProfile == "default" &&
+		d.Config.DeploymentProfile == "single_tenant"
 }
 
 func containerLabelsMatch(labels map[string]string, target Target) bool {

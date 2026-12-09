@@ -28,8 +28,11 @@ func ExecShell(ctx context.Context, run Runner, rt Runtime, target Target, comma
 	if len(command) > MaxCommandLength {
 		return ExecResult{}, fmt.Errorf("command is too long (maximum %d characters)", MaxCommandLength)
 	}
-	args := []string{"exec", "-u", "cua", "-e", "HOME=/home/cua", "-e", "DISPLAY=" + Display, "-w", WorkspaceGuest,
-		target.ContainerName, "sh", "-lc", command}
+	args := []string{"exec", "-u", "cua", "-e", "HOME=/home/cua", "-e", "DISPLAY=" + Display, "-w", WorkspaceGuest, target.ContainerName}
+	if rt == RuntimeMsb {
+		args = append(args, "--")
+	}
+	args = append(args, "sh", "-lc", command)
 	stdout, stderr, err := run(ctx, string(rt), args, ExecTimeout)
 	result := ExecResult{Stdout: tail(stdout, 4000), Stderr: tail(stderr, 2000)}
 	if err != nil {

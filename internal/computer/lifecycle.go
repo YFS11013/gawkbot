@@ -95,9 +95,10 @@ func (m *Manager) Apply(ctx context.Context, rt RuntimeStatus, action Action, ta
 			return before, err
 		}
 		hostPort := 0
-		if rt.Runtime == RuntimeContainer {
-			// Apple container cannot publish an ephemeral loopback port, so
-			// pick a free one here. The inspect afterwards reads it back.
+		if rt.Runtime == RuntimeContainer || rt.Runtime == RuntimeMsb {
+			// Apple container and msb cannot publish an ephemeral loopback
+			// port, so pick a free one here. The inspect afterwards reads it
+			// back.
 			hostPort, err = freeLoopbackPort()
 			if err != nil {
 				return before, err
@@ -124,7 +125,11 @@ func (m *Manager) Apply(ctx context.Context, rt RuntimeStatus, action Action, ta
 		if before.Container != ContainerRunning {
 			return before, conflict("This computer is not running")
 		}
-		if _, _, err := m.Run(ctx, string(rt.Runtime), []string{"stop", "-t", "15", target.ContainerName}, LifecycleTimeout); err != nil {
+		args := []string{"stop", "-t", "15", target.ContainerName}
+		if rt.Runtime == RuntimeMsb {
+			args = []string{"stop", target.ContainerName}
+		}
+		if _, _, err := m.Run(ctx, string(rt.Runtime), args, LifecycleTimeout); err != nil {
 			return before, err
 		}
 	case ActionRemove:
@@ -200,6 +205,19 @@ func ContainerRunArgs(rt Runtime, password string, target Target, hostPort int) 
 			"-e", "VNC_PW="+password,
 			"-p", "127.0.0.1:"+strconv.Itoa(hostPort)+":"+strconv.Itoa(internalViewerPort),
 			Image,
+		)
+	case RuntimeMsb:
+		if hostPort <= 0 {
+			return nil, fmt.Errorf("msb requires a fixed host port for the viewer")
+		}
+		args = append(args,
+			"-H", target.ContainerName,
+			"-m", memory,
+			"-c", cpus,
+			"--mount-dir", target.WorkspaceDir+":"+WorkspaceGuest+":uid=1000,gid=1000",
+			"-e", "VNC_PW="+password,
+			"-p", "127.0.0.1:"+strconv.Itoa(hostPort)+":"+strconv.Itoa(internalViewerPort),
+			runtimeImage(RuntimeMsb),
 		)
 	default:
 		mount := "type=bind,source=" + target.WorkspaceDir + ",target=" + WorkspaceGuest

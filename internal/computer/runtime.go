@@ -17,10 +17,13 @@ const (
 	RuntimeDocker    Runtime = "docker"
 	RuntimeContainer Runtime = "container"
 	RuntimePodman    Runtime = "podman"
+	// RuntimeMsb is microsandbox: hardware-isolated microVMs (libkrun) with
+	// an OCI-image workflow, embeddable on macOS, Linux, and Windows (WHP).
+	RuntimeMsb Runtime = "msb"
 )
 
 // Runtimes lists every runtime in detection order.
-var Runtimes = []Runtime{RuntimeDocker, RuntimeContainer, RuntimePodman}
+var Runtimes = []Runtime{RuntimeDocker, RuntimeContainer, RuntimePodman, RuntimeMsb}
 
 // IsRuntime reports whether s names a supported runtime.
 func IsRuntime(s string) bool {
@@ -85,6 +88,8 @@ func probeRuntime(ctx context.Context, run Runner, rt Runtime) (RuntimeStatus, b
 		args = []string{"info", "--format", "{{.Version.Version}}"}
 	case RuntimeContainer:
 		args = []string{"system", "status"}
+	case RuntimeMsb:
+		args = []string{"--version"}
 	}
 	stdout, _, err := run(ctx, string(rt), args, DefaultTimeout)
 	if err != nil {
@@ -112,7 +117,7 @@ func installHint(platform string) string {
 	case "linux":
 		return "Install Docker Engine (https://docs.docker.com/engine/install/) or Podman."
 	case "windows":
-		return "Install Docker Desktop or Podman Desktop."
+		return "Install microsandbox (https://microsandbox.dev) or Docker Desktop."
 	}
 	return "Install Docker or Podman."
 }

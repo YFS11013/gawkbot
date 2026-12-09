@@ -1,0 +1,95 @@
+# microsandbox 作为 computer 沙箱后端的可行性(spike)
+
+> 2026-12-09,Windows 11 专业版 / i5-14500(14 核)/ 31.7 GB,WHP 已启用(Hyper-V + WSL2 在跑)。
+> 本文只记录**实测过的事实**。外部项目的功能描述来自其 README,标注为"文档所述"。
+
+## 1. 问题
+
+`internal/computer` 目前用 Docker / Podman / Apple container 跑每个 bot 的 Cua Linux 桌面(共享内核容器)。
+问题是:能不能换成 microVM 硬件隔离,同时不改变 MCP "computer" 接口?
+
+## 2. 结论
+
+**可行。** `internal/computer` 已加 msb 后端(见 §7),并在一台 Windows 机器上端到端验证:
+Cua XFCE 桌面在 microVM 里运行、noVNC 可访问、截图可取、MCP bridge(含真实 `gawkbot computer-mcp msb`)
+双向收发正常。
+
+## 3. 环境与工具链
+
+| 项 | 事实 |
+|---|---|
+| msb | 0.8.4,`npm i -g microsandbox` 经 npmmirror 6 秒装完 |
+| 平台支持 | 文档所述:Linux(KVM)、macOS(Apple Silicon)、Windows(WHP) |
+| npm 二进制 | 以可选依赖分发(`@superradcompany/microsandbox-win32-x64-msvc`),不是装完再下载 |
+| 虚拟化前提 | 本机 `HyperVisorPresent=True`,`WinHvPlatform.dll` 存在,`hvhost`/`vmcompute` 运行中 ⇒ 无需重启 |
+
+## 4. 资源占用(实测)
+
+- `msb create` 全程 **620 ms**(含 CLI 开销)。
+- 空闲 alpine 沙箱:**60 MiB / 512 MiB 配额**,CPU 0.02 核。
+- 内存配额是**上限**:guest 内存按需提交,未触碰的页不占物理内存。
+- **没有 balloon 回收**:guest 内进程退出后,宿主侧占用保持高水位,**只有停止/销毁沙箱才整体归还**。
+  缓解:按负载设配额(shell 任务 256–512 MB,桌面 2–4 GB)、短生命周期、用完即销毁。
+- Cua 桌面沙箱实测配 2 GB / 2 CPU 可正常跑。
+
+## 5. 镜像获取(Docker Hub 在国内的现状)
+
+这是整次 spike 最费时的部分。直达 `docker.io` 的 manifest 返回 200,但 1.3 GB 拉取极慢;各镜像站逐一实测:
+
+| 源 | 结果 |
+|---|---|
+| docker.m.daocloud.io | 该镜像不在白名单 |
+| docker.1ms.run | 上游限流,速度波动(曾跑满 5 分钟无错误) |
+| hub.rat.dev | Not authorized |
+| docker.1panel.live | 403 only support mainland China |
+| docker.xuanyuan.me | 免费入口拒绝,提示专业版 |
+| dockerpull.org / unsee / rainbond / kejilion / 5t5 | 超时 / SSL 失败 / 525 |
+
+其他尝试与结果:
+- `crane pull` 经 Clash(7890):100–340 KB/s,但 HTTP/2 `stream INTERNAL_ERROR` / `unexpected EOF` 在 60–300 MB 处反复断流,**每次从零重来**。
+- `msb pull` 按层缓存、可续传,但直连约 50 KB/s,经代理 token 换发被拒。
+
+**最终方案**:`aria2c -c`(字节级断点续传)+ 每 blob 刷新 token + 组装 docker archive + `msb load`。
+脚本在 `%TEMP%\oci-fetch.ps1`(临时,未入库);压缩层合计约 450 MB,导入为 `trycua/xfce-cua:local`。
+先用 alpine 验证了整条链路(下载 → 组 tar → `msb load` → 运行),再拉 Cua 镜像。
+
+## 6. Cua 桌面与 MCP 验证
+
+- 沙箱内 supervisord、VNC server、noVNC(6901) 均 RUNNING;宿主 127.0.0.1:18083 映射到 6901,
+  `GET /vnc.html` 返回 200(15 KB)。
+- 沙箱内截图(`scrot` / `import` / `ffmpeg` 回退链)成功,PNG 26 KB 取出并解码。
+- MCP 传输:`msb exec -q`(字节级双向 stdio,无 PTY,适合 JSON-RPC 行帧)。
+  - 裸 driver:`initialize` → `tools/list` → `tools/call get_accessibility_tree`(返回沙箱内真实进程/窗口数据)。
+  - 产品路径:`gawkbot computer-mcp msb cuatest /run/user/1000/gawkbot-cua.sock` 的 `initialize` 与 `tools/list` 均成功。
+- **Driver 版本差距**:基础镜像自带 0.12.4,项目钉 0.20.0。在 microVM 内按 `image.go` 的固定 wheel
+  URL + SHA256 下载校验、`pip install --no-deps` 装入 `/opt/venv`、把真实二进制
+  `install -D -m 0755` 到 `/usr/local/libexec/gawkbot/cua-driver`,重启 daemon 后验证 0.20.0 可用。
+  **坑**:`/opt/venv/bin/cua-driver` 是 wrapper 脚本,启动时会 chmod 真实二进制,非属主用户会
+  `PermissionError`;必须运行复制出来的二进制本身。
+
+## 7. 代码改动(未提交)
+
+`internal/computer` 的 msb 后端,全部走既有 `Runner` 接缝,不改 MCP 接口:
+
+| 位置 | 改动 |
+|---|---|
+| `runtime.go` | `RuntimeMsb`,检测 `msb --version`(无守护进程),Windows 安装提示 |
+| `image.go` | `runtimeImage(rt)`:msb 没有 build 步骤,直接拉固定上游镜像;`PrepareImage` 对 msb 只 pull |
+| `lifecycle.go` | 固定回环端口(msb 不支持临时端口)、`--mount-dir` 带 uid/gid、`-m/-c/-H/-e/-p` 参数;`stop` 不带 `-t` |
+| `status.go` | `msb inspect --format json` 解析(回环端口、唯一工作区挂载、标签、资源/单租户档案);exec 语法改为 `--` 分隔;交互式 bridge 用 `-q` |
+| `screenshot.go` / `exec.go` | exec 读回与 console 命令的 msb 语法 |
+| `microsandbox_test.go` | 7 个新测试(检测、run 参数、inspect 解析及不安全形状、exec 语法、image digest) |
+
+`go test ./internal/computer/` 全绿,`go vet ./...` 干净。
+
+## 8. 未做 / 下一步
+
+- 未验证 msb 上的完整 bot 回合(需要 broker 跑起来把 bot 接进沙箱)。
+- 镜像拉取脚本是否入库(建议放进 `scripts/` 或作为 msb 的 fetch helper)。
+- 沙箱 `cuatest` 按要求保留,占约 2 GB。
+
+## 9. 来源
+
+- 本机实测命令与日志(msb 0.8.4、crane、aria2c)。
+- microsandbox README / docs(docs.microsandbox.dev):平台支持、隔离模型、镜像工作流。
+- 国内镜像源现状:多篇 2026 年的公开实测文章(公共源大面积失效,与本次逐源实测一致)。

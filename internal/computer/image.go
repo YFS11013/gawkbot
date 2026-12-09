@@ -168,8 +168,7 @@ func ImageLabelsMatch(labels map[string]string) bool {
 // PrepareImage pulls the pinned base and builds the managed derivative,
 // streaming progress lines. It is idempotent: a second call with the image
 // already present is a fast no-op at the daemon.
-func PrepareImage(ctx context.Context, rt Runtime, stream StreamRunner, onLine func(string)) error {
-	report := func(s string) {
+func PrepareImage(ctx context.Context, rt Runtime, stream StreamRunner, onLine func(string)) error {	report := func(s string) {
 		if onLine != nil {
 			onLine(s)
 		}
@@ -177,6 +176,12 @@ func PrepareImage(ctx context.Context, rt Runtime, stream StreamRunner, onLine f
 	report("Pulling the pinned Cua desktop image (about 1.3 GB, first time only)…")
 	if err := stream(ctx, string(rt), []string{"pull", BaseImage}, onLine); err != nil {
 		return fmt.Errorf("pull base image: %w", err)
+	}
+	if rt == RuntimeMsb {
+		// msb runs OCI images directly and has no build step, so the pinned
+		// upstream image is the desktop.
+		report("Desktop image ready.")
+		return nil
 	}
 	dir, err := os.MkdirTemp("", "gawkbot-cua-image-")
 	if err != nil {
@@ -197,4 +202,14 @@ func PrepareImage(ctx context.Context, rt Runtime, stream StreamRunner, onLine f
 	}
 	report("Desktop image ready.")
 	return nil
+}
+
+// runtimeImage is the image reference a runtime actually runs: the managed
+// derivative on container runtimes, the pinned upstream image on msb, which
+// has no build step.
+func runtimeImage(rt Runtime) string {
+	if rt == RuntimeMsb {
+		return BaseImage
+	}
+	return Image
 }

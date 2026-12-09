@@ -38,7 +38,7 @@ func runComputerMCP(args []string) int {
 	}
 	err := computer.RunBridge(ctx, computer.BridgeConfig{
 		Command: rt,
-		Args:    computer.CuaExecArgs([]string{"mcp", "--socket", socket}, container, true),
+		Args:    computer.CuaExecArgs(computer.Runtime(rt), []string{"mcp", "--socket", socket}, container, true),
 		Gate:    gate,
 		Stdin:   os.Stdin,
 		Stdout:  os.Stdout,

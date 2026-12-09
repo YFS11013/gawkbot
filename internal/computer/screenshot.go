@@ -33,11 +33,15 @@ const previewPath = "/tmp/gawkbot-preview.png"
 // as base64 over exec, verifies it is a whole image, downscales, and
 // returns a JPEG data URL.
 func Screenshot(ctx context.Context, run Runner, rt Runtime, target Target) (Frame, error) {
-	args := CuaExecArgs([]string{"call", "get_desktop_state", "{}", "--socket", CuaSocket, "--screenshot-out-file", previewPath}, target.ContainerName, false)
+	args := CuaExecArgs(rt, []string{"call", "get_desktop_state", "{}", "--socket", CuaSocket, "--screenshot-out-file", previewPath}, target.ContainerName, false)
 	if _, _, err := run(ctx, string(rt), args, ScreenshotTimeout); err != nil {
 		return Frame{}, err
 	}
-	stdout, _, err := run(ctx, string(rt), []string{"exec", target.ContainerName, "base64", "-w0", previewPath}, ScreenshotTimeout)
+	readArgs := []string{"exec", target.ContainerName, "base64", "-w0", previewPath}
+	if rt == RuntimeMsb {
+		readArgs = []string{"exec", target.ContainerName, "--", "base64", "-w0", previewPath}
+	}
+	stdout, _, err := run(ctx, string(rt), readArgs, ScreenshotTimeout)
 	if err != nil {
 		return Frame{}, err
 	}
