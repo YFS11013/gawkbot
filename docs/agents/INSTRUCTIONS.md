@@ -12,6 +12,7 @@
 |---|---|
 | 动 `~/.wuphf` 运行时（broker、routine、任务、数据空间、app 元数据、巡检/排障） | `docs/office/OFFICE-RULES.md`（流程与硬规则）+ `docs/office/RUNTIME-API.md`（接口契约） |
 | 查某条链路**到底谁在写**、某个 routine 为何静默失败 | `docs/office/RUNTIME-API.md` §5、`docs/office/DESIGN-DECISIONS.md` §8 |
+| bot 的 computer / 沙箱桌面起不来、回合里没有 computer 工具、msb/container/box 排障 | `docs/RESEARCH-2026-12-09-msb-sandbox.md` §10（实测坑位与修复）、`internal/computer/desktop.go`（桌面自愈）、`internal/computer/status.go:CuaExecArgs` |
 | 当前待办 / 已定案 | `docs/office/TODO-NEXT.md` |
 | 评估"要不要上多 agent / 并行 / 审阅环节"（外部证据：Anthropic、Cognition、IDC） | `docs/office/RESEARCH-2026-11-01-multi-agent.md`（来源与局限）+ `docs/office/DESIGN-DECISIONS.md` §10（四条判据） |
 | 评估"并行之前该建什么"（验证产物、硬约束、skill eval、内外环；外部证据：Lauren Tan / Grok Bot） | `docs/office/RESEARCH-2026-11-21-lauren-tan.md`（一手/二手分级、数字口径、落地映射） |

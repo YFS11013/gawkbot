@@ -31,6 +31,8 @@
 
 `ForexBridge` 是简报唯一的数据输入，**不能停**。停掉它等于停掉简报本身。
 
+`WUPHF-BrokerWatchdog` 通过 `wscript.exe //B //Nologo C:\Users\ireke\.wuphf\data\broker-watchdog-run-hidden.vbs` 启动。VBS 使用 `WshShell.Run(..., 0, True)` 隐藏窗口、等待完成并传递退出码。不要改回直接运行 `powershell.exe -WindowStyle Hidden`：Windows 会在 PowerShell 解析该参数前创建可见控制台，导致每 15 分钟闪窗；Task Scheduler 的 `Hidden=true` 只隐藏任务列表中的任务，不能隐藏运行窗口。修改前的任务 XML 备份在 `C:\Users\ireke\.wuphf\data\WUPHF-BrokerWatchdog.before-vbs-wrapper-20261126.xml`。
+
 ## 停用
 
 **Broker routine（10 个，`PATCH /scheduler/{slug} {"enabled":false}`）**

@@ -84,7 +84,6 @@ Cua XFCE 桌面在 microVM 里运行、noVNC 可访问、截图可取、MCP brid
 
 ## 8. 未做 / 下一步
 
-- 未验证 msb 上的完整 bot 回合(需要 broker 跑起来把 bot 接进沙箱)。
 - 镜像拉取脚本是否入库(建议放进 `scripts/` 或作为 msb 的 fetch helper)。
 - 沙箱 `cuatest` 按要求保留,占约 2 GB。
 
@@ -93,3 +92,64 @@ Cua XFCE 桌面在 microVM 里运行、noVNC 可访问、截图可取、MCP brid
 - 本机实测命令与日志(msb 0.8.4、crane、aria2c)。
 - microsandbox README / docs(docs.microsandbox.dev):平台支持、隔离模型、镜像工作流。
 - 国内镜像源现状:多篇 2026 年的公开实测文章(公共源大面积失效,与本次逐源实测一致)。
+
+## 10. 产品级验证(2026-12-10)
+
+隔离办公室(broker `:7910` / web `:7911`,`~/.wuphf-spaces/msbjourney`)端到端跑通:
+bot 回合调用 `computer_*` 工具操作沙箱桌面(`POST /computer/cos/screenshot` 与
+`computer_list_apps`/`list_windows`/`launch_app`/`type_text` 均有日志证据)。
+踩坑与修复:
+
+- **opencode runner 从不挂载 computer**:只有 Claude/Codex 接了 mount。
+  补齐 `mountComputerForTurn` + prompt hint + `mcp.computer` 配置合并 +
+  `computer_*` 权限(`headless_opencode.go`、`headless_opencode_mcp.go`、
+  `launcher_computer.go:opencodeEntry`);提交 `5fffcad`。
+- **`msb exec` 交互式 MCP 必须加 `--stream --no-tty`**:默认模式先吃完
+  stdin 才执行命令,opencode 的 MCP 握手 30s 超时;
+  `opencode mcp list` 由 failed 变 connected(`status.go:CuaExecArgs`)。
+- **沙箱 stop/start 丢进程**:文件系统保留,supervisord/X/driver 全死。
+  `provision()` 对 msb 目标先跑幂等 `EnsureDesktopCommand`
+  (`internal/computer/desktop.go`)再探就绪;路径统一用
+  `CuaExecutable`/`CuaSocket`,注意 box 云端用的是 `/opt/gawkbot/*` 路径,
+  两者混用会让探针永远失败(提交 `348d268`)。
+- **driver 版本固定 0.20.0**:基础镜像自带 0.12.4,探针会拒绝。
+  离线安装路径:宿主机下载 wheel(URL/SHA256 见 `image.go`),放入沙箱
+  workspace 挂载点,解压后把二进制装到 `CuaExecutable`。
+- **daemon 交给 supervisor 托管最稳**:该镜像 `supervisord.conf` 无
+  `include`,`conf.d/` 被忽略(`reread` 显示 No config updates),必须把
+  `[program:cua-driver]` 追加到主 conf;program 命令须先 `rm -f` socket,
+  否则 kill -9 后重启因残留 socket 进入 BACKOFF。
+- **并发回合抢租约**:同一 bot 约 60s 后会再被唤醒一个回合,先跑的回合
+  持有 90s TTL 租约(poller 持续 Touch),后到的回合 mount 失败、裸跑并
+  把任务误标 blocked。缓解:挂载时带上限等待重试(`ClaimWait`)。
+
+遗留:`scripts/oci-fetch.ps1` 是否入库;`cuatest` 沙箱回收;broker 后台
+进程须 detached 启动(禁止重定向到文件,stdio 句柄继承会挂死前台)。
+
+## 11. 常用操作(排障速查)
+
+隔离验证办公室(broker `:7910` / web `:7911`):
+
+```powershell
+$env:WUPHF_RUNTIME_HOME = "$env:USERPROFILE\.wuphf-spaces\msbjourney"
+$env:WUPHF_OPENCODE_MODEL = 'opencode-go/subq-savant-1.4-free'
+$env:WUPHF_HEADLESS_MODEL_FALLBACK = 'opencode-go/iceman-contributor-free'
+$env:PATH = '<msb.exe 所在目录>;' + $env:PATH   # 含 @superradcompany\microsandbox-win32-x64-msvc\bin
+Start-Process -FilePath "$env:TEMP\wuphf-msb.exe" -ArgumentList '--broker-port 7910 --web-port 7911 --no-open' -WindowStyle Hidden
+$tok = (Get-Content "$env:TEMP\wuphf-broker-token-7910" -Raw).Trim()
+```
+
+- 桌面 viewer:`'http://127.0.0.1:7911' + (Invoke-RestMethod -Uri 'http://127.0.0.1:7910/computer/cos' -Headers @{ Authorization = "Bearer $tok" }).viewer_url`
+  —— viewer 挂在 **7911** 不是 7910(7910 上是 404);`GET /computer/cos` 在浏览器里打开是
+  `{"error":"unauthorized"}` 属正常(API 需 Bearer)。
+- 沙箱状态:`msb list` / `msb inspect <name> --format json`(完整配置,注意输出里有明文 env)。
+- 进沙箱:`msb exec -q <name> -- bash -lc '<cmd>'`;driver 状态:
+  `su -s /bin/bash cua -c "/usr/local/libexec/gawkbot/cua-driver status --socket /run/user/1000/gawkbot-cua.sock"`。
+- MCP 是否连通:`$env:OPENCODE_CONFIG=<bot 配置>; opencode mcp list`(failed + Operation timed out = exec 没用 `--stream`)。
+- 回合证据:bot 日志 `~/.wuphf/logs/headless-codex-<slug>.log`,挂载失败看
+  `headless-claude-<slug>.log` 的 `computer:` 行,工具调用看 opencode 日志的
+  `permission=computer_*`。
+- 离线装 driver 0.20.0:宿主机 curl wheel(见 `image.go` URL)→ 沙箱 workspace
+  挂载目录 → `python3 -m zipfile -e` 解压 → `install -D -m 0755` 到 `CuaExecutable`;
+  daemon 交 supervisor:`[program:cua-driver]` 追加进主 `supervisord.conf` 后
+  `supervisorctl reread && supervisorctl update`(该镜像无 include,conf.d 无效)。
