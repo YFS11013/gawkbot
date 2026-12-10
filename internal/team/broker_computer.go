@@ -639,9 +639,21 @@ func (s *computerService) provision(ctx context.Context, slug string) error {
 	case !st.Image:
 		return &computer.LifecycleError{Status: 409, Message: "Prepare the desktop image first"}
 	case st.Container == computer.ContainerMissing:
-		return s.apply(ctx, slug, computer.ActionRun)
+		if err := s.apply(ctx, slug, computer.ActionRun); err != nil {
+			return err
+		}
 	case st.Container == computer.ContainerStopped:
-		return s.apply(ctx, slug, computer.ActionStart)
+		if err := s.apply(ctx, slug, computer.ActionStart); err != nil {
+			return err
+		}
+	}
+	// A sandbox keeps its filesystem across a stop/start but loses every
+	// process, so the desktop and driver daemon can be gone even though the
+	// container is running. Re-ensure them (idempotent, cheap when healthy)
+	// before the readiness probe looks. Failures stay non-fatal: waitReady
+	// reports the real state.
+	if rt.Runtime == computer.RuntimeMsb && !st.Ready {
+		_, _ = computer.ExecShell(ctx, s.runner, rt.Runtime, s.target(slug), computer.EnsureDesktopCommand())
 	}
 	return nil
 }

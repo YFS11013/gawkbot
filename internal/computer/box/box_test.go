@@ -268,3 +268,21 @@ func TestErrorMessageAlwaysLinksBilling(t *testing.T) {
 		t.Fatalf("the provider's token-bearing link must never be surfaced")
 	}
 }
+
+// TestEnsureCuaCommandRevivesDesktopAndDaemon pins the resume script: after a
+// sandbox stop/start the supervisor, the driver binary and the daemon may all
+// be gone, and each step must be guarded so a healthy box pays nothing.
+func TestEnsureCuaCommandRevivesDesktopAndDaemon(t *testing.T) {
+	script := EnsureCuaCommand()
+	for _, want := range []string{
+		"pgrep -x supervisord",
+		"/usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
+		"cua_driver/bin/cua-driver",
+		RemoteCuaExecutable + " serve --socket " + RemoteCuaSocket,
+		RemoteCuaExecutable + " status --socket " + RemoteCuaSocket,
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("EnsureCuaCommand missing %q:\n%s", want, script)
+		}
+	}
+}

@@ -69,6 +69,17 @@ func EnsureCuaCommand() string {
 		"  sudo -n /usr/bin/supervisord -c /etc/supervisor/supervisord.conf >/tmp/supervisord.log 2>&1 &",
 		"fi",
 		"for i in 1 2 3 4 5 6 7 8 9 10; do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && break; sleep 0.3; done",
+		// A sandbox created without the first-run bootstrap still ships the
+		// base image's driver in the venv; copy it into place instead of
+		// failing the desktop probe. The wheel install stays the upgrade path.
+		"if [ ! -x " + RemoteCuaExecutable + " ]; then",
+		`  src=$(ls /opt/venv/lib/python*/site-packages/cua_driver/bin/cua-driver 2>/dev/null | head -1)`,
+		`  if [ -n "$src" ]; then`,
+		"    sudo -n mkdir -p " + dir + " 2>/dev/null || mkdir -p " + dir,
+		`    sudo -n install -D -m 0755 "$src" ` + RemoteCuaExecutable + ` 2>/dev/null || install -D -m 0755 "$src" ` + RemoteCuaExecutable,
+		`    sudo -n chown -R "$(id -u):$(id -g)" ` + dir[:strings.LastIndex(dir, "/")] + " 2>/dev/null || true",
+		"  fi",
+		"fi",
 		"if [ -x " + RemoteCuaExecutable + " ]; then",
 		"  mkdir -p " + dir,
 		"  if ! " + RemoteCuaExecutable + " status --socket " + RemoteCuaSocket + " >/dev/null 2>&1; then",

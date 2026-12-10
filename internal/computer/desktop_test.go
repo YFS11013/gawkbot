@@ -1,0 +1,27 @@
+package computer
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestEnsureDesktopCommandUsesBridgePaths pins the revive script to the same
+// paths the inspector and the MCP bridge use. A future edit that hardcodes a
+// different socket or binary silently breaks every sandbox turn.
+func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
+	script := EnsureDesktopCommand()
+	for _, want := range []string{
+		"pgrep -x supervisord",
+		"/usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
+		CuaExecutable + " status --socket " + CuaSocket,
+		CuaExecutable + " serve --socket " + CuaSocket + " --permission-mode standard",
+		"cua_driver/bin/cua-driver",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("EnsureDesktopCommand missing %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "/opt/gawkbot/run/cua.sock") {
+		t.Fatalf("the revive script must dial CuaSocket, not a stale path:\n%s", script)
+	}
+}
