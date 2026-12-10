@@ -16,6 +16,9 @@ func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 		CuaExecutable + " status --socket " + CuaSocket,
 		CuaExecutable + " serve --socket " + CuaSocket + " --permission-mode standard",
 		"cua_driver/bin/cua-driver",
+		"[program:cua-driver]",
+		"supervisorctl reread",
+		"supervisorctl update",
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("EnsureDesktopCommand missing %q:\n%s", want, script)
@@ -23,5 +26,8 @@ func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 	}
 	if strings.Contains(script, "/opt/gawkbot/run/cua.sock") {
 		t.Fatalf("the revive script must dial CuaSocket, not a stale path:\n%s", script)
+	}
+	if len(script) > MaxCommandLength {
+		t.Fatalf("revive script is %d chars, over the %d exec cap", len(script), MaxCommandLength)
 	}
 }
