@@ -1,6 +1,7 @@
 package computer
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -58,6 +59,29 @@ func (l *Lease) Claim(turnID, slug string, isBusy func(slug string) bool, now ti
 	}
 	l.record = &LeaseRecord{TurnID: turnID, Slug: slug, ExpiresAt: now.Add(l.ttl)}
 	return true
+}
+
+// ClaimWait is Claim with a bounded wait: a bot can be woken again seconds
+// after its previous turn's result landed but before that turn's cleanup
+// released the desktop, and refusing instantly would run the new turn
+// computerless for what is a momentary overlap. It polls Claim until the
+// lease frees, the context ends, or the timeout passes; a mount that still
+// fails after the wait behaves exactly like an instant refusal.
+func (l *Lease) ClaimWait(ctx context.Context, turnID, slug string, isBusy func(slug string) bool, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if l.Claim(turnID, slug, isBusy, time.Now()) {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // Touch renews the lease when turnID still owns it.

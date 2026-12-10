@@ -419,6 +419,41 @@ func TestLeaseIsASingletonPerDesktop(t *testing.T) {
 	}
 }
 
+// TestLeaseClaimWaitBridgesMomentaryOverlap pins the mount behaviour for a
+// turn woken just before the previous turn's cleanup released the desktop:
+// the wait must succeed once the holder releases, and must still refuse
+// (bounded) while a live turn genuinely owns the desktop.
+func TestLeaseClaimWaitBridgesMomentaryOverlap(t *testing.T) {
+	l := NewLease(time.Minute)
+	busy := func(string) bool { return true }
+	if !l.Claim("turn-a", "cos", busy, time.Now()) {
+		t.Fatalf("seed claim must succeed")
+	}
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		l.Release("turn-a")
+	}()
+	start := time.Now()
+	if !l.ClaimWait(context.Background(), "turn-b", "cos", busy, 2*time.Second) {
+		t.Fatalf("ClaimWait must succeed once the holder releases")
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("ClaimWait returned after %v; it should have bridged the overlap promptly", elapsed)
+	}
+	l.Release("turn-b")
+
+	if !l.Claim("turn-c", "cos", busy, time.Now()) {
+		t.Fatalf("seed claim must succeed")
+	}
+	start = time.Now()
+	if l.ClaimWait(context.Background(), "turn-d", "cos", busy, 120*time.Millisecond) {
+		t.Fatalf("ClaimWait must refuse while a live turn owns the desktop")
+	}
+	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
+		t.Fatalf("ClaimWait refused after %v; it must honour the wait budget first", elapsed)
+	}
+}
+
 func TestIdleTimerSuspendsOnlyWhenIdle(t *testing.T) {
 	var busy atomic.Bool
 	busy.Store(true)

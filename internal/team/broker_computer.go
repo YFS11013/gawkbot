@@ -101,7 +101,11 @@ var (
 	computerRuntimeCacheTTL = 15 * time.Second
 	computerIdleTimeout     = 10 * time.Minute
 	computerLeaseTTL        = 90 * time.Second
-	computerReadyWait       = 120 * time.Second
+	// A turn woken just after the previous turn's result landed can arrive
+	// before that turn's cleanup released the desktop; wait out the overlap
+	// instead of running the new turn without its computer.
+	computerLeaseWait = 90 * time.Second
+	computerReadyWait = 120 * time.Second
 )
 
 type computerService struct {

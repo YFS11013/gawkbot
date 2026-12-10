@@ -78,7 +78,7 @@ func (s *computerService) mountForTurn(ctx context.Context, slug, turnID, taskID
 		return nil, nil
 	}
 	lease := s.leases.For(target.Key)
-	if !lease.Claim(turnID, slug, s.botBusy, time.Now()) {
+	if !lease.ClaimWait(ctx, turnID, slug, s.botBusy, computerLeaseWait) {
 		return nil, errLeaseHeld
 	}
 	if st.Container == computer.ContainerMissing || st.Container == computer.ContainerStopped {
