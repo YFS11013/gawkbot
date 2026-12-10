@@ -25,7 +25,7 @@ import (
 // (theme, provider preferences, user-configured MCP servers) and only touches
 // the wuphf-office entry under `mcp`. Secrets live in the MCP subprocess's
 // `environment` block so they never reach the model backend opencode routes to.
-func (l *Launcher) writeHeadlessOpencodeMCPConfig(slug string) (string, error) {
+func (l *Launcher) writeHeadlessOpencodeMCPConfig(slug string, mount *computerMount) (string, error) {
 	wuphfBinary, err := headlessOpencodeExecutablePath()
 	if err != nil {
 		return "", fmt.Errorf("resolve wuphf binary: %w", err)
@@ -77,6 +77,12 @@ func (l *Launcher) writeHeadlessOpencodeMCPConfig(slug string) (string, error) {
 	entry := l.buildHeadlessOpencodeMCPEntry(wuphfBinary, slug)
 	for _, key := range ServerKeys() {
 		mcp[key] = entry
+	}
+	// The bot's computer rides the same MCP map. Unlike the office server its
+	// command is the bridge argv (computer-mcp <runtime> <container> <socket>),
+	// so it is one flat command array, and its env carries the control pair.
+	if computerEntry := mount.opencodeEntry(); computerEntry != nil {
+		mcp["computer"] = computerEntry
 	}
 	// The local map must go back into the merged config: without this line the
 	// entry is written to a map nobody marshals, every bot spawned by this
@@ -161,6 +167,7 @@ func (l *Launcher) writeHeadlessOpencodeMCPConfig(slug string) (string, error) {
 			// not hold (2026-10-29: qwen3.5-122b looped twice on this).
 			"task":           "deny",
 			"wuphf-office_*": "allow",
+			"computer_*":     "allow",
 		},
 	}
 	merged["agent"] = agents

@@ -58,10 +58,17 @@ func IsolatedCommand(command string) string {
 }
 
 // EnsureCuaCommand starts the already-installed daemon after a resume. It
-// is cheap when healthy and installs nothing on the hot path.
+// is cheap when healthy and installs nothing on the hot path. A resumed
+// sandbox can come back with the whole desktop process tree gone (the
+// filesystem survives, processes do not), so relaunch the supervisor first:
+// without an X server the driver has nothing to drive.
 func EnsureCuaCommand() string {
 	dir := RemoteCuaSocket[:strings.LastIndex(RemoteCuaSocket, "/")]
 	return strings.Join([]string{
+		"if ! pgrep -x supervisord >/dev/null 2>&1 && [ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ]; then",
+		"  sudo -n /usr/bin/supervisord -c /etc/supervisor/supervisord.conf >/tmp/supervisord.log 2>&1 &",
+		"fi",
+		"for i in 1 2 3 4 5 6 7 8 9 10; do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && break; sleep 0.3; done",
 		"if [ -x " + RemoteCuaExecutable + " ]; then",
 		"  mkdir -p " + dir,
 		"  if ! " + RemoteCuaExecutable + " status --socket " + RemoteCuaSocket + " >/dev/null 2>&1; then",

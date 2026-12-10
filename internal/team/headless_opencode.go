@@ -143,7 +143,13 @@ func (l *Launcher) runHeadlessOpencodeTurn(ctx context.Context, slug string, not
 	// NEVER the broker process launch cwd.
 	workspaceDir, isTaskWorktree := l.headlessTurnWorkspace(slug, headlessTurnTaskID(ctx))
 
-	promptText := buildHeadlessOpencodePrompt(l.buildPrompt(slug), notification)
+	// Same computer contract as the Claude and Codex runners: mount before the
+	// prompt is built (the hint tells the model it has hands) and release when
+	// the turn ends. Safe on nil when the bot has no computer.
+	mount := l.mountComputerForTurn(ctx, slug)
+	defer l.releaseComputerForTurn(mount)
+
+	promptText := buildHeadlessOpencodePrompt(l.buildPrompt(slug)+mount.promptHint(), notification)
 	// The prompt travels on stdin, never as a positional argv element:
 	// Windows CreateProcess caps the command line at 32,767 chars and the
 	// office system prompt alone exceeds it (same class of bug as the
@@ -184,7 +190,7 @@ func (l *Launcher) runHeadlessOpencodeTurn(ctx context.Context, slug string, not
 	if isTaskWorktree {
 		env = append(env, "WUPHF_WORKTREE_PATH="+workspaceDir)
 	}
-	opencodeConfigPath, err := l.writeHeadlessOpencodeMCPConfig(slug)
+	opencodeConfigPath, err := l.writeHeadlessOpencodeMCPConfig(slug, mount)
 	if err != nil {
 		// MCP failure is loud but non-fatal — opencode will still run, just
 		// without the wuphf-office tools. Log so the user can debug.

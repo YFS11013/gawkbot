@@ -272,7 +272,12 @@ func CuaExecArgs(rt Runtime, args []string, container string, interactive bool) 
 	if rt == RuntimeMsb {
 		out := []string{"exec"}
 		if interactive {
-			out = append(out, "-q")
+			// --stream is what makes msb exec bidirectional: without it the
+			// command runs one-shot, buffering all stdin before it starts, and
+			// MCP's open-stdin handshake never gets a reply. -q keeps progress
+			// noise off the JSON-RPC channel and --no-tty keeps a PTY (echo,
+			// CRLF translation) out of the byte-faithful path.
+			out = append(out, "-q", "--stream", "--no-tty")
 		}
 		out = append(out,
 			"-u", "cua",

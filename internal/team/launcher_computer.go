@@ -1,8 +1,8 @@
 package team
 
-// launcher_computer.go: the runner-facing half of a bot's computer. Both
-// headless runners (Claude, Codex) call mountComputerForTurn before they
-// build their MCP config and releaseComputerForTurn when the turn ends.
+// launcher_computer.go: the runner-facing half of a bot's computer. The
+// headless runners (Claude, Codex, Opencode) call mountComputerForTurn before
+// they build their MCP config and releaseComputerForTurn when the turn ends.
 // Every method on a nil *computerMount is a no-op, so a bot without a
 // computer costs the runners nothing.
 
@@ -100,6 +100,24 @@ func (m *computerMount) envPairs() []string {
 		out = append(out, k+"="+m.Launch.Env[k])
 	}
 	return out
+}
+
+// opencodeEntry is the same server for the Opencode config's `mcp` map:
+// opencode takes one flat command array and forwards `environment` only to
+// the MCP subprocess.
+func (m *computerMount) opencodeEntry() map[string]any {
+	if m == nil {
+		return nil
+	}
+	entry := map[string]any{
+		"type":    "local",
+		"command": append([]string{m.Launch.Command}, m.Launch.Args...),
+		"enabled": true,
+	}
+	if len(m.Launch.Env) > 0 {
+		entry["environment"] = m.Launch.Env
+	}
+	return entry
 }
 
 // codexOverrides mounts the same server for the Codex runner.

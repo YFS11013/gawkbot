@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nex-crm/wuphf/internal/computer"
 	"github.com/nex-crm/wuphf/internal/provider"
 )
 
@@ -90,7 +91,7 @@ func TestWriteHeadlessOpencodeMCPConfigConcurrent(t *testing.T) {
 	for i := 0; i < goroutines; i++ {
 		go func(slug string) {
 			defer wg.Done()
-			path, err := l.writeHeadlessOpencodeMCPConfig(slug)
+			path, err := l.writeHeadlessOpencodeMCPConfig(slug, nil)
 			if err != nil {
 				t.Errorf("writeHeadlessOpencodeMCPConfig(%q): %v", slug, err)
 				return
@@ -170,7 +171,7 @@ func TestWriteHeadlessOpencodeMCPConfigBashPermissionByRole(t *testing.T) {
 		{slug: "eng", wantAllow: true},
 		{slug: "cos", wantAllow: false},
 	} {
-		path, err := l.writeHeadlessOpencodeMCPConfig(tc.slug)
+		path, err := l.writeHeadlessOpencodeMCPConfig(tc.slug, nil)
 		if err != nil {
 			t.Fatalf("%s: write config: %v", tc.slug, err)
 		}
@@ -238,7 +239,7 @@ func TestWriteHeadlessOpencodeMCPConfigLogsBaseConfigParseFailure(t *testing.T) 
 	defer func() { headlessOpencodeExecutablePath = orig }()
 
 	l := &Launcher{}
-	if _, err := l.writeHeadlessOpencodeMCPConfig("cos"); err != nil {
+	if _, err := l.writeHeadlessOpencodeMCPConfig("cos", nil); err != nil {
 		t.Fatalf("writeHeadlessOpencodeMCPConfig: %v", err)
 	}
 
@@ -292,7 +293,7 @@ func TestWriteHeadlessOpencodeMCPConfigPinsSmallModel(t *testing.T) {
 		l, configDir := newLauncherForTest(t)
 		t.Setenv("WUPHF_OPENCODE_MODEL", "openrouter/qwen/qwen3.5-122b-a10b")
 		t.Setenv("OPENCODE_MODEL", "")
-		if _, err := l.writeHeadlessOpencodeMCPConfig("cos"); err != nil {
+		if _, err := l.writeHeadlessOpencodeMCPConfig("cos", nil); err != nil {
 			t.Fatalf("writeHeadlessOpencodeMCPConfig: %v", err)
 		}
 		if got := readWritten(t, configDir)["small_model"]; got != "openrouter/qwen/qwen3.5-122b-a10b" {
@@ -307,7 +308,7 @@ func TestWriteHeadlessOpencodeMCPConfigPinsSmallModel(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(configDir, "opencode.json"), []byte(seed), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := l.writeHeadlessOpencodeMCPConfig("cos"); err != nil {
+		if _, err := l.writeHeadlessOpencodeMCPConfig("cos", nil); err != nil {
 			t.Fatalf("writeHeadlessOpencodeMCPConfig: %v", err)
 		}
 		if got := readWritten(t, configDir)["small_model"]; got != "local/keep-me" {
@@ -319,7 +320,7 @@ func TestWriteHeadlessOpencodeMCPConfigPinsSmallModel(t *testing.T) {
 		l, configDir := newLauncherForTest(t)
 		t.Setenv("WUPHF_OPENCODE_MODEL", "")
 		t.Setenv("OPENCODE_MODEL", "")
-		if _, err := l.writeHeadlessOpencodeMCPConfig("cos"); err != nil {
+		if _, err := l.writeHeadlessOpencodeMCPConfig("cos", nil); err != nil {
 			t.Fatalf("writeHeadlessOpencodeMCPConfig: %v", err)
 		}
 		if _, ok := readWritten(t, configDir)["small_model"]; ok {
@@ -343,7 +344,7 @@ func TestHeadlessOpencodeConfigDeniesEditsUnderTheWikiRoot(t *testing.T) {
 	defer func() { headlessOpencodeExecutablePath = orig }()
 
 	l := &Launcher{}
-	path, err := l.writeHeadlessOpencodeMCPConfig("cos")
+	path, err := l.writeHeadlessOpencodeMCPConfig("cos", nil)
 	if err != nil {
 		t.Fatalf("writeHeadlessOpencodeMCPConfig: %v", err)
 	}
@@ -415,5 +416,60 @@ func TestOpencodeUsageMapping(t *testing.T) {
 	}
 	if !opencodeUsageRecorded(u) || opencodeUsageRecorded(provider.OpencodeTokenUsage{}) {
 		t.Fatal("usage presence check must distinguish zero from non-zero")
+	}
+}
+
+// TestWriteHeadlessOpencodeMCPConfigMountsComputer pins the computer server
+// into the per-bot opencode config: one flat command array carrying the
+// bridge argv, and the control pair forwarded only to the MCP subprocess.
+func TestWriteHeadlessOpencodeMCPConfigMountsComputer(t *testing.T) {
+	home := t.TempDir()
+	setTestHome(t, home)
+	t.Setenv("WUPHF_RUNTIME_HOME", home)
+	orig := headlessOpencodeExecutablePath
+	headlessOpencodeExecutablePath = func() (string, error) { return "/usr/local/bin/wuphf", nil }
+	defer func() { headlessOpencodeExecutablePath = orig }()
+
+	mount := &computerMount{Launch: computer.MCPLaunch{
+		Command: "/usr/local/bin/wuphf",
+		Args:    []string{"computer-mcp", "msb", "gawkbot-computer-x", computer.CuaSocket},
+		Env: map[string]string{
+			"WUPHF_COMPUTER_CONTROL_URL":   "http://127.0.0.1:1/computer-control/cos",
+			"WUPHF_COMPUTER_CONTROL_TOKEN": "tok",
+		},
+	}}
+	l := &Launcher{}
+	path, err := l.writeHeadlessOpencodeMCPConfig("cos", mount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		MCP map[string]struct {
+			Type        string            `json:"type"`
+			Command     []string          `json:"command"`
+			Enabled     bool              `json:"enabled"`
+			Environment map[string]string `json:"environment"`
+		} `json:"mcp"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("generated config is not valid JSON: %v\n%s", err, raw)
+	}
+	entry, ok := cfg.MCP["computer"]
+	if !ok {
+		t.Fatalf("computer server missing from mcp map: %s", raw)
+	}
+	if entry.Type != "local" || !entry.Enabled {
+		t.Fatalf("computer entry = %+v, want local+enabled", entry)
+	}
+	wantCmd := "/usr/local/bin/wuphf computer-mcp msb gawkbot-computer-x " + computer.CuaSocket
+	if got := strings.Join(entry.Command, " "); got != wantCmd {
+		t.Fatalf("computer command = %q, want %q", got, wantCmd)
+	}
+	if entry.Environment["WUPHF_COMPUTER_CONTROL_TOKEN"] != "tok" {
+		t.Fatalf("control token must ride the MCP environment, got %+v", entry.Environment)
 	}
 }

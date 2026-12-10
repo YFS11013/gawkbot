@@ -27,7 +27,7 @@ func TestHeadlessOpencodeNonCodingDeniesNetworkAndSubagents(t *testing.T) {
 	defer func() { headlessOpencodeExecutablePath = orig }()
 
 	l := &Launcher{}
-	path, err := l.writeHeadlessOpencodeMCPConfig("cos")
+	path, err := l.writeHeadlessOpencodeMCPConfig("cos", nil)
 	if err != nil {
 		t.Fatalf("writeHeadlessOpencodeMCPConfig(cos): %v", err)
 	}
