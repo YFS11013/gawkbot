@@ -100,6 +100,22 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   建议列语气自然、只作建议(如"可以翻翻……借鉴一下""值得花时间读……")。
 - 范例页:`team/research/tech-radar-2026-12-11.md`(agy-fast & PiBot)。
 
+## 主办公室已启用 msb(2026-12-11)
+
+- 部署:`gawkbot-fix.exe` 已替换为当前 HEAD 构建(旧二进制为 2026-11-27,无 msb 后端;
+  备份在 `gawkbot-fix.exe.bak-20261211`),watchdog 任务不变,仍以
+  `--broker-port 7892 --provider opencode --no-open` 拉起。
+- PATH:msb bin 目录已永久加入用户 PATH(`@superradcompany\microsandbox-win32-x64-msvc\bin`),
+  否则 watchdog 拉起的 broker 探测不到 msb。
+- 成员:`cos.computer=sandbox`;`GET /computer/runtime` 返回
+  `runtime=msb daemon_up=true image=true`;cos 沙箱
+  `gawkbot-computer-f7a7c1ba068eac0c` 已 provision 到 `state=ready`。
+- **新沙箱首启仍需人工送 wheel**:本地 msb 路径的 ensure 只会从 venv 拷 0.12.4,
+  探针钉版 0.20.0 会拒;首启需宿主机下载 wheel(SHA 见 `image.go`)放进该沙箱
+  workspace 挂载目录,解压后把二进制装到 `/usr/local/libexec/gawkbot/cua-driver`,
+  再 provision。根治办法是给本地路径补 wheel 安装(bootstrap 云端路径已有),
+  未做。
+
 ## 相关文件
 
 - 代码:`internal/computer/{runtime,image,lifecycle,status,exec,screenshot,bridge,desktop,lease}.go`、
