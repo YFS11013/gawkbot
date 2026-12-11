@@ -56,10 +56,24 @@ func taskRunsInIsolatedWorktree(task *teamTask) bool {
 //     applies to the LEAD too: a CEO turn carrying a task id gets its own
 //     per-task lane so the CEO can work several tasks concurrently. A lead turn
 //     with no task id still serializes on the default lane (channel triage).
+//   - EXCEPTION: a bot with a computer (sandbox/cloud destination, or auto
+//     with a live runtime) always serializes on the default lane. It owns one
+//     desktop; concurrent turns would fight over the mount lease and the
+//     loser would run computerless and can block its task (2026-12-11
+//     night-shift: MSBJO-142 blocked twice this way).
 func (l *Launcher) laneForTurn(slug string, turn headlessCodexTurn) headlessLane {
 	slug = strings.TrimSpace(slug)
 	taskID := strings.TrimSpace(turn.TaskID)
 	if taskID == "" || l == nil || l.broker == nil {
+		return slugLane(slug)
+	}
+	// A bot with a computer owns exactly ONE desktop. Per-task lanes would
+	// let its turns run concurrently and fight over that desktop: the loser
+	// mounts computerless (lease held), reports "no computer tool", and its
+	// result can block the task it was merely supposed to share with. So a
+	// computer bot serializes every turn on its default lane regardless of
+	// task — the throughput cost is the price of one pair of hands.
+	if svc := l.broker.computers(); svc != nil && svc.computerEnabledCached(slug) {
 		return slugLane(slug)
 	}
 	task := l.broker.TaskByID(taskID)

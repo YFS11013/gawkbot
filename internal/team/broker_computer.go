@@ -420,6 +420,34 @@ func (s *computerService) target(slug string) computer.Target {
 	return computer.TargetFor(slug, s.root)
 }
 
+// computerEnabledCached reports whether lane routing must treat this bot as
+// having one desktop. It reads only cached state and never probes a runtime:
+// laneForTurn runs under headless.mu, where an exec probe would stall every
+// queue. An explicit sandbox/cloud destination always counts; auto counts
+// only when the last runtime probe saw a daemon. A bot misjudged in the
+// brief pre-probe window is still fenced by the mount lease + ClaimWait.
+func (s *computerService) computerEnabledCached(slug string) bool {
+	if s == nil {
+		return false
+	}
+	m, ok := s.member(slug)
+	if !ok {
+		return false
+	}
+	switch strings.TrimSpace(m.Computer) {
+	case computerOff:
+		return false
+	case computerSandbox, computerCloud:
+		return true
+	}
+	if !s.allowRuntime {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runtime.DaemonUp
+}
+
 // ── status ─────────────────────────────────────────────────────────────
 
 func (s *computerService) statusFor(ctx context.Context, slug string) (computerStatusPayload, bool) {

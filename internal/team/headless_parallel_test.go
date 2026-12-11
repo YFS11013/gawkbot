@@ -72,6 +72,46 @@ func TestLaneForTurnKeysByWorktree(t *testing.T) {
 	}
 }
 
+// TestLaneForTurnComputerBotSerializes pins the one-desktop invariant: a bot
+// with a sandbox computer must serialize ALL turns on its default lane, even
+// office tasks that would otherwise each get a per-task lane. Two concurrent
+// turns would fight over the single mount lease; the loser runs computerless
+// and its result can block its task (MSBJO-142, 2026-12-11). A bot with
+// computer=off keeps per-task parallelism.
+func TestLaneForTurnComputerBotSerializes(t *testing.T) {
+	b := newTestBroker(t)
+	b.mu.Lock()
+	setMemberComputer := func(slug, computerField string) {
+		for i := range b.members {
+			if b.members[i].Slug == slug {
+				b.members[i].Computer = computerField
+				return
+			}
+		}
+		b.members = append(b.members, officeMember{Slug: slug, Name: slug, Computer: computerField})
+	}
+	setMemberComputer("cos", computerSandbox)
+	setMemberComputer("eng", computerOff)
+	b.memberIndex = nil
+	b.tasks = append(b.tasks,
+		teamTask{ID: "task-cos-office", Title: "c", Owner: "cos", status: "in_progress", ExecutionMode: "office"},
+		teamTask{ID: "task-cos-office2", Title: "c2", Owner: "cos", status: "in_progress", ExecutionMode: "office"},
+		teamTask{ID: "task-eng-office", Title: "e", Owner: "eng", status: "in_progress", ExecutionMode: "office"},
+	)
+	b.mu.Unlock()
+	l := newHeadlessLauncherForTest(t)
+	l.broker = b
+
+	cosLane1 := l.laneForTurn("cos", headlessCodexTurn{TaskID: "task-cos-office"})
+	cosLane2 := l.laneForTurn("cos", headlessCodexTurn{TaskID: "task-cos-office2"})
+	if cosLane1 != slugLane("cos") || cosLane2 != slugLane("cos") {
+		t.Fatalf("computer bot office tasks must share the default lane, got %v and %v", cosLane1, cosLane2)
+	}
+	if got := l.laneForTurn("eng", headlessCodexTurn{TaskID: "task-eng-office"}); got != taskLane("eng", "task-eng-office") {
+		t.Fatalf("computer=off bot must keep its per-task lane, got %+v", got)
+	}
+}
+
 // TestParallelInstancesRunDistinctWorktreesConcurrently proves the feature: one
 // bot owning two isolated-worktree tasks runs BOTH at once. The run-turn
 // stub signals when it starts and then parks on ctx; if the scheduler still
