@@ -90,6 +90,14 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
       watchdog 约 20s 一 tick)派发——已验证可派发为任务并由 cos 回单(MSBJO-240,
       测试 job 已停用)。注意:真实周跑的取数仍需外部喂入或 bot 自行从公开源取
       并标注来源,bots 的 webfetch 是禁用的。
+      **首跑实录(2026-12-11,一次性 job tech-radar-run1 → MSBJO-307)**:
+      cos 在沙箱内自己 clone 了 freehand/sculta 并留取证,但单回合 10 分钟预算
+      两次耗尽在浏览器核查上,wiki 段由操作员从沙箱证据合并;第三回合 resume 后
+      cos 自行提交并通过验证。skeptic 复审(MSBJO-324)抓出多项口径问题
+      (D1–D8,含 Rust 项目数 py/ts/js 无意义、6-crate vs 8-crate),
+      裁决页经 promote 落盘为 `tech-radar-2026-12-11-verdict2.md`:promote 到
+      **新页**路径可成功,追加到已有页仍失败(target exists)。下周一自动首跑前
+      建议给 payload 加一条:终端取证优先、浏览器核查限时,避免把预算烧在网页上。
 
 ## 夜班周报呈现规范(2026-12-11 定版)
 
