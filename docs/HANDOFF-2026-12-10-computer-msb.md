@@ -53,10 +53,11 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
 
 ## 未了事项
 
-- [ ] 同 bot 并发回合抢桌面租约:同一 bot 约 60s 后会被再次唤醒,先跑的长回合
-      持有租约(poller 持续 Touch),后到者等满 90s 仍无电脑裸跑且可能把任务误标
-      blocked。`ClaimWait` 只桥接瞬时重叠;根治需调度层同 bot 回合串行化(单独评估)。
-      临时手段:`POST /tasks/{id}/resume` 可把误标 blocked 的任务拉回 running。
+- [x] 同 bot 并发回合抢桌面租约:**已根治(调度层)**。有电脑的 bot 在
+      `laneForTurn` 一律走默认 lane 串行(`computerEnabledCached` 只读缓存,
+      显式 sandbox/cloud 必串行,auto 看最近一次 runtime 探测)。没电脑的 bot
+      仍按任务并行,不受影响。`ClaimWait` 保留兜底探测窗口的瞬时重叠。
+      临时手段仍在:`POST /tasks/{id}/resume` 可把误标 blocked 的任务拉回 running。
 - [ ] `cuatest` 测试沙箱已在本轮销毁(见提交记录);如需复现:`msb run -d --name cuatest -m 2048M -c 2 -p 127.0.0.1:18083:6901 -e VNC_PW=pw trycua/xfce-cua:local`。
 - [ ] 正式办公室数据空间是否启用 msb 后端未定;本轮只在隔离空间验证。
 
@@ -81,8 +82,14 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   wiki promote `POST /interview/answer {id:<request-id>, choice_id:approve}`。
 - **wiki promote 不支持追加到已存在页面**("target already exists")。裁决类产物
   先落 `agents/<slug>/notebook/*.md`,合并进既有研究页需宿主机手动追加(保留来源标注)。
-- **尚未建每周 routine**:管线验证完毕后,把"定候选→cos 沙箱取证→skeptic 复审→
-  wiki 红黑榜更新"固化为周任务是下一步;Wiki 结构沿用本页(每候选一节 + 裁决表)。
+- [x] 每周夜班 routine 已建(隔离办公室):slug `tech-radar-weekly`,
+      `kind=agent_routine`、`target_type=agent`、`target_id=cos`、
+      `schedule_expr="0 9 * * 1"`(周一 09:00 UTC)。payload 是自包含岗位提示词
+      (定候选→沙箱取证→按固定格式写 wiki→频道摘要)。手动触发对 agent 类只记
+      `triggered` 不立即到期,验证时用一次性 job(`next_run=now` 创建即到期,
+      watchdog 约 20s 一 tick)派发——已验证可派发为任务并由 cos 回单(MSBJO-240,
+      测试 job 已停用)。注意:真实周跑的取数仍需外部喂入或 bot 自行从公开源取
+      并标注来源,bots 的 webfetch 是禁用的。
 
 ## 夜班周报呈现规范(2026-12-11 定版)
 
