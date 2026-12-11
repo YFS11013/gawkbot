@@ -84,6 +84,15 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
 - **尚未建每周 routine**:管线验证完毕后,把"定候选→cos 沙箱取证→skeptic 复审→
   wiki 红黑榜更新"固化为周任务是下一步;Wiki 结构沿用本页(每候选一节 + 裁决表)。
 
+## 夜班周报呈现规范(2026-12-11 定版)
+
+- **选题不限**:与当前工作/环境无关的题目也可以跑,不拿"相关性"当入场券。
+- **先讲清是什么**:每个项目先一句话中性介绍(是什么、给谁用),再给证据与建议。
+- **不替用户判断**:感兴趣与否、深不深究、用不用,由用户决定;报告只给依据。
+- **固定表头**:`项目 | 宣称卖点 | 沙箱实测 | 建议`。实测列附版本/commit 锚点;
+  建议列语气自然、只作建议(如"可以翻翻……借鉴一下""值得花时间读……")。
+- 范例页:`team/research/tech-radar-2026-12-11.md`(agy-fast & PiBot)。
+
 ## 相关文件
 
 - 代码:`internal/computer/{runtime,image,lifecycle,status,exec,screenshot,bridge,desktop,lease}.go`、
