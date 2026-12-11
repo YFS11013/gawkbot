@@ -19,6 +19,14 @@ func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 		"[program:cua-driver]",
 		"supervisorctl reread",
 		"supervisorctl update",
+		// Wrong-version binaries must self-heal from the pinned wheel, not
+		// just from the base image's stale venv copy.
+		`"cua-driver ` + CuaDriverVersion + `"`,
+		linuxWheels["x86_64"].URL,
+		linuxWheels["x86_64"].SHA256,
+		linuxWheels["aarch64"].URL,
+		"sha256sum -c",
+		"python3 -m zipfile -e",
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("EnsureDesktopCommand missing %q:\n%s", want, script)

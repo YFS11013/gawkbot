@@ -93,6 +93,13 @@ func (s *computerService) mountForTurn(ctx context.Context, slug, turnID, taskID
 			return nil, err
 		}
 	} else if !st.Ready {
+		// The container is running but the desktop is not: a stop/start keeps
+		// the filesystem and loses every process, so revive first (same
+		// ensure as provision) instead of probing a dead desktop for two
+		// minutes and failing the turn.
+		if rt.Runtime == computer.RuntimeMsb {
+			_, _ = computer.ExecShellTimeout(ctx, s.runner, rt.Runtime, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
+		}
 		if _, err := s.waitReady(ctx, slug, computerReadyWait); err != nil {
 			lease.Release(turnID)
 			s.setState(slug, "error", err.Error())

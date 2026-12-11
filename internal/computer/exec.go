@@ -25,6 +25,13 @@ var ExecTimeout = 120 * time.Second
 // command is passed as a single argv element to `sh -lc`, never
 // interpolated, so quoting is the caller's business and never ours.
 func ExecShell(ctx context.Context, run Runner, rt Runtime, target Target, command string) (ExecResult, error) {
+	return ExecShellTimeout(ctx, run, rt, target, command, ExecTimeout)
+}
+
+// ExecShellTimeout is ExecShell with an explicit budget. The desktop-ensure
+// script needs more than ExecTimeout on a cold sandbox (it may download the
+// pinned driver wheel at a few hundred KB/s before it can install it).
+func ExecShellTimeout(ctx context.Context, run Runner, rt Runtime, target Target, command string, timeout time.Duration) (ExecResult, error) {
 	if len(command) > MaxCommandLength {
 		return ExecResult{}, fmt.Errorf("command is too long (maximum %d characters)", MaxCommandLength)
 	}
@@ -33,7 +40,7 @@ func ExecShell(ctx context.Context, run Runner, rt Runtime, target Target, comma
 		args = append(args, "--")
 	}
 	args = append(args, "sh", "-lc", command)
-	stdout, stderr, err := run(ctx, string(rt), args, ExecTimeout)
+	stdout, stderr, err := run(ctx, string(rt), args, timeout)
 	result := ExecResult{Stdout: tail(stdout, 4000), Stderr: tail(stderr, 2000)}
 	if err != nil {
 		var cmdErr *CommandError

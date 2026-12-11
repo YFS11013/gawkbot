@@ -105,7 +105,12 @@ var (
 	// before that turn's cleanup released the desktop; wait out the overlap
 	// instead of running the new turn without its computer.
 	computerLeaseWait = 90 * time.Second
-	computerReadyWait = 120 * time.Second
+	// EnsureDesktopCommand may download the pinned driver wheel on a cold
+	// sandbox; 120s (the console exec cap) is not enough at sandbox network
+	// speeds. The download is resumable by exact size+hash, so a timeout
+	// still leaves progress behind for the next attempt.
+	computerEnsureTimeout = 4 * time.Minute
+	computerReadyWait     = 120 * time.Second
 )
 
 type computerService struct {
@@ -685,7 +690,7 @@ func (s *computerService) provision(ctx context.Context, slug string) error {
 	// before the readiness probe looks. Failures stay non-fatal: waitReady
 	// reports the real state.
 	if rt.Runtime == computer.RuntimeMsb && !st.Ready {
-		_, _ = computer.ExecShell(ctx, s.runner, rt.Runtime, s.target(slug), computer.EnsureDesktopCommand())
+		_, _ = computer.ExecShellTimeout(ctx, s.runner, rt.Runtime, s.target(slug), computer.EnsureDesktopCommand(), computerEnsureTimeout)
 	}
 	return nil
 }

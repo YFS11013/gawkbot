@@ -44,16 +44,21 @@ const (
 type wheel struct {
 	URL    string
 	SHA256 string
+	// Size is the exact byte length, used by the in-sandbox installer to
+	// reject truncated/append-corrupted downloads before hashing.
+	Size int64
 }
 
 var linuxWheels = map[string]wheel{
 	"x86_64": {
 		URL:    "https://files.pythonhosted.org/packages/fa/d7/a43008a328a40c85e7bc706fc20235b9abedc75e28b413817655153157ff/cua_driver-0.20.0-py3-none-manylinux_2_31_x86_64.whl",
 		SHA256: "f60c35696a37f37ac954935e478ae4754f220856d022036625c9400d72185961",
+		Size:   25949924,
 	},
 	"aarch64": {
 		URL:    "https://files.pythonhosted.org/packages/94/9d/1c1838b69067e83266c3d2aae02d74eef353a43dc8644884ccf03fe7f933/cua_driver-0.20.0-py3-none-manylinux_2_31_aarch64.whl",
 		SHA256: "48833bc5e4c60e701fc9eefb57dbac36ec77ef3990f816fbbe85b4e954af2c77",
+		Size:   26143108,
 	},
 }
 

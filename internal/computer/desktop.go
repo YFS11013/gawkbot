@@ -1,6 +1,9 @@
 package computer
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // EnsureDesktopCommand is the idempotent revive script for a sandbox desktop
 // whose process tree did not survive a stop/start. It runs as the desktop
@@ -8,8 +11,10 @@ import "strings"
 //
 //   - relaunch the supervisor that owns X, VNC and noVNC,
 //   - wait for the X socket and resolve the display,
-//   - make sure the driver binary exists (the base Cua image ships it in the
-//     venv; the first-run bootstrap installs the pinned wheel instead),
+//   - make sure the pinned driver binary is installed: a fresh sandbox only
+//     ships the base image's older driver in the venv, so a missing or
+//     wrong-version binary downloads the pinned wheel (resumable, SHA-256
+//     verified), falling back to the venv copy only if the download fails,
 //   - run the driver daemon under the supervisor so a crash is restarted,
 //     falling back to a direct start when the config cannot be edited.
 //
@@ -17,7 +22,6 @@ import "strings"
 // what the inspector and the MCP bridge actually use.
 func EnsureDesktopCommand() string {
 	dir := CuaSocket[:strings.LastIndex(CuaSocket, "/")]
-	exeDir := CuaExecutable[:strings.LastIndex(CuaExecutable, "/")]
 	program := strings.Join([]string{
 		`[program:cua-driver]`,
 		`user=cua`,
@@ -30,18 +34,38 @@ func EnsureDesktopCommand() string {
 	}, `\n`)
 	return strings.Join([]string{
 		"if ! pgrep -x supervisord >/dev/null 2>&1 && [ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ]; then",
-		"  sudo -n /usr/bin/supervisord -c /etc/supervisor/supervisord.conf >/tmp/supervisord.log 2>&1 &",
+		// setsid: msb exec session teardown kills session children despite
+		// nohup; a new session survives (verified live in the sandbox).
+		"  sudo -n setsid /usr/bin/supervisord -c /etc/supervisor/supervisord.conf >/tmp/supervisord.log 2>&1 </dev/null &",
 		"fi",
-		"for i in 1 2 3 4 5 6 7 8 9 10; do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && break; sleep 0.3; done",
+		"for i in $(seq 20); do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && break; sleep 0.5; done",
 		`display=${DISPLAY:-$(find /tmp/.X11-unix -maxdepth 1 -name "X*" -printf ":%f\n" 2>/dev/null | sed "s/:X/:/" | head -1)}`,
 		"display=${display:-:0}",
-		"if [ ! -x " + CuaExecutable + " ]; then",
-		`  src=$(ls /opt/venv/lib/python*/site-packages/cua_driver/bin/cua-driver 2>/dev/null | head -1)`,
-		`  if [ -n "$src" ]; then`,
-		"    sudo -n mkdir -p " + exeDir + " 2>/dev/null || true",
-		`    sudo -n install -D -m 0755 "$src" ` + CuaExecutable + ` 2>/dev/null || true`,
-		"  fi",
-		"fi",
+		// Fresh sandboxes ship only the base image's older driver in the venv;
+		// the probe pins CuaDriverVersion, so a missing OR wrong-version
+		// binary triggers a resumable download of the pinned wheel (SHA-256
+		// verified) instead of copying the stale venv binary. Healthy-path
+		// cost is one --version call. A partial download resumes next round.
+		`have=$("` + CuaExecutable + `" --version 2>/dev/null)`,
+		`if [ "$have" != "cua-driver ` + CuaDriverVersion + `" ]; then`,
+		`  case $(uname -m) in`,
+		`    x86_64) wu='` + linuxWheels["x86_64"].URL + `'; ws='` + linuxWheels["x86_64"].SHA256 + `'; wz=` + strconv.FormatInt(linuxWheels["x86_64"].Size, 10) + `; wp='/tmp/cw.whl' ;;`,
+		`    aarch64|arm64) wu='` + linuxWheels["aarch64"].URL + `'; ws='` + linuxWheels["aarch64"].SHA256 + `'; wz=` + strconv.FormatInt(linuxWheels["aarch64"].Size, 10) + `; wp='/tmp/cwa.whl' ;;`,
+		`    *) wu='' ;;`,
+		`  esac`,
+		`  ok=''; [ -f "$wp" ] && [ "$(stat -c%s "$wp")" = "$wz" ] && echo "$ws  $wp" | sha256sum -c - >/dev/null 2>&1 && ok=1`,
+		`  if [ -z "$ok" ] && [ -n "$wu" ]; then rm -f "$wp"; curl -fsSL --retry 2 -o "$wp" "$wu" && echo "$ws  $wp" | sha256sum -c - >/dev/null 2>&1 && ok=1; fi`,
+		`  if [ -n "$ok" ]; then`,
+		`    d=$(mktemp -d /tmp/cw.XXXXXX); python3 -m zipfile -e "$wp" "$d"`,
+		`    if [ -f "$d"/cua_driver/bin/cua-driver ]; then`,
+		`      sudo -n install -D -m 0755 "$d"/cua_driver/bin/cua-driver ` + CuaExecutable + ` 2>/dev/null || install -D -m 0755 "$d"/cua_driver/bin/cua-driver ` + CuaExecutable + ` 2>/dev/null || true`,
+		`      pkill -f '[c]ua-driver serve' 2>/dev/null; sleep 2; installed=1`,
+		`    fi`,
+		`  fi`,
+		`  if [ -z "$installed" ] && [ ! -x ` + CuaExecutable + ` ]; then`,
+		`    src=$(ls /opt/venv/lib/python*/site-packages/cua_driver/bin/cua-driver 2>/dev/null|head -1);[ -n "$src" ]&&sudo -n install -D -m 0755 "$src" ` + CuaExecutable + ` 2>/dev/null;true`,
+		`  fi`,
+		`fi`,
 		"if [ -x " + CuaExecutable + " ]; then",
 		"  mkdir -p " + dir,
 		"  if ! " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1; then",
@@ -55,9 +79,9 @@ func EnsureDesktopCommand() string {
 		`    fi`,
 		"    if ! " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1; then",
 		"      rm -f " + CuaSocket,
-		`      nohup env HOME="$HOME" DISPLAY="$display" CUA_DRIVER_INSTALL_CHANNEL=python_package CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ` + CuaExecutable + " serve --socket " + CuaSocket + " --permission-mode standard > /tmp/gawkbot-cua-driver.log 2>&1 &",
+		`      setsid nohup env HOME="$HOME" DISPLAY="$display" CUA_DRIVER_INSTALL_CHANNEL=python_package CUA_DRIVER_RS_TELEMETRY_ENABLED=0 ` + CuaExecutable + " serve --socket " + CuaSocket + " --permission-mode standard > /tmp/gawkbot-cua-driver.log 2>&1 </dev/null &",
 		"    fi",
-		"    for i in 1 2 3 4 5 6 7 8 9 10; do " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1 && break; sleep 0.3; done",
+		"    for i in $(seq 20); do " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1 && break; sleep 0.5; done",
 		"  fi",
 		"fi",
 	}, "\n")
