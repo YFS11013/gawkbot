@@ -56,8 +56,33 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
 - [ ] 同 bot 并发回合抢桌面租约:同一 bot 约 60s 后会被再次唤醒,先跑的长回合
       持有租约(poller 持续 Touch),后到者等满 90s 仍无电脑裸跑且可能把任务误标
       blocked。`ClaimWait` 只桥接瞬时重叠;根治需调度层同 bot 回合串行化(单独评估)。
+      临时手段:`POST /tasks/{id}/resume` 可把误标 blocked 的任务拉回 running。
 - [ ] `cuatest` 测试沙箱已在本轮销毁(见提交记录);如需复现:`msb run -d --name cuatest -m 2048M -c 2 -p 127.0.0.1:18083:6901 -e VNC_PW=pw trycua/xfce-cua:local`。
 - [ ] 正式办公室数据空间是否启用 msb 后端未定;本轮只在隔离空间验证。
+
+## 夜班 v1 实跑(2026-12-11,技术雷达)
+
+双 bot 管线首次完整跑通(隔离办公室):cos 搜集(MSBJO-142)、系统自动审阅
+(MSBJO-198)、skeptic 复审(MSBJO-213)。
+
+- **产物**:wiki `team/research/tech-radar-2026-12-11.md`(cos 搜集段 + skeptic
+  round-2 裁决段);沙箱证据 `~/workspace/tech-radar/{agy-fast,PiBot,EVIDENCE.txt}`。
+- **裁决摘要**:agy-fast 与 PiBot 均判「真实实现 GREEN」;关键声明 YELLOW
+  (agy-fast 的 -34%/-31%/-40% 需自有 transcript 复跑;PiBot 的 no-telemetry
+  需抓包核验)。skeptic 抓出 cos 引用的 PiBot「约 6,398 文件」与沙箱实测
+  **1,285 文件**矛盾(D1–D8 对账表在 wiki 页内)。
+- **沙箱镜像没有 git**:bot 在 GUI 终端 clone 全部失败(0 字节证据文件)。已在沙箱内
+  `apt-get install git`(2.39.5,文件系统持久化)。可靠取证路径是宿主机直连
+  `msb exec` 跑命令;bot 逐字打 GUI 终端在慢模型下不可靠,只能作演示/兜底。
+- **三道人审关卡每轮必现**,轮询时必须同时查 `GET /tasks/inbox?channel=` 的
+  `decisionRequired` 和 `GET /requests?channel=` 的 pending:
+  计划批准 `POST /tasks/{id}/decision {action:approve, created_by:human}`;
+  采访答复 `POST /interview/answer {choice_id:answer_directly, custom_text}`;
+  wiki promote `POST /interview/answer {id:<request-id>, choice_id:approve}`。
+- **wiki promote 不支持追加到已存在页面**("target already exists")。裁决类产物
+  先落 `agents/<slug>/notebook/*.md`,合并进既有研究页需宿主机手动追加(保留来源标注)。
+- **尚未建每周 routine**:管线验证完毕后,把"定候选→cos 沙箱取证→skeptic 复审→
+  wiki 红黑榜更新"固化为周任务是下一步;Wiki 结构沿用本页(每候选一节 + 裁决表)。
 
 ## 相关文件
 
