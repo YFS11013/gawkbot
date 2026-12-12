@@ -98,7 +98,7 @@ func (s *computerService) mountForTurn(ctx context.Context, slug, turnID, taskID
 		// ensure as provision) instead of probing a dead desktop for two
 		// minutes and failing the turn.
 		if rt.Runtime == computer.RuntimeMsb {
-			_, _ = computer.ExecShellTimeout(ctx, s.runner, rt.Runtime, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
+			s.ensureDesktop(ctx, rt.Runtime, target)
 		}
 		if _, err := s.waitReady(ctx, slug, computerReadyWait); err != nil {
 			lease.Release(turnID)
