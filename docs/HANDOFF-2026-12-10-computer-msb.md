@@ -131,6 +131,16 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   `msb exec -d -u root <sb> -- sh -lc 'sleep 5; pgrep -x supervisord >/dev/null || (rm -f /tmp/.X11-unix/X*; exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf)'`
   后立刻 provision/resume。根治方向:回合挂载路径等待 detached job 就绪
   (supervisorctl ping 轮询)或改由 broker 侧轮询至 daemon 可见再继续。
+- **单实例锁已上线**(2026-12-12,`f8126ae`):`Broker.Start()` 在任何初始化前对
+  `<state>.lock` sidecar 非阻塞排他上锁,第二个同办公室 broker 直接报错退出
+  (`errOfficeAlreadyRunning`);`Stop()` 末尾释放,`RestartBrokerListener` 复用
+  同进程持锁。state 路径已实测按办公室隔离(主 `~/.wuphf/team/`、隔离
+  `msbjourney/.wuphf/team/`),pid 文件同理;锁防的是同办公室双开覆盖。
+  bigpickle 复核有条件通过,高优先级误报已修(真实锁错误不再冒充"已在运行")。
+  两办公室当前运行的都是锁版本二进制。
+- **主办公室冒烟任务未完成**:ACMER-4536(截图描述桌面)多次卡在挂载
+  (daemon not running)与一次 opencode 上游 UnknownError,任务仍挂在
+  running/breakdown,续跑前先手动 detached 拉活沙箱再 resume。
 
 ## 相关文件
 
