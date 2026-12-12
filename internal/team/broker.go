@@ -348,6 +348,11 @@ type Broker struct {
 	stopCh   chan struct{} // closed by Stop(); signals background goroutines to exit
 	stopOnce sync.Once
 
+	// stateLockFile is the held office single-instance lock (see
+	// broker_state_lock.go). Guarded by stateLockMu; nil when not held.
+	stateLockMu   sync.Mutex
+	stateLockFile *os.File
+
 	// Fire-and-forget hook tracking (publish-path manifest stamps, workflow
 	// precompile, dev-server pre-warm). Stop waits on bgWG so none of these
 	// can write into the runtime home after Stop returns — a post-Stop write
@@ -558,6 +563,11 @@ func (b *Broker) ChannelStore() *channel.Store {
 
 // Start launches the broker on the configured localhost port.
 func (b *Broker) Start() error {
+	// Single-instance fence first: a second broker on the same office would
+	// silently overwrite this one's state (see broker_state_lock.go).
+	if err := b.acquireStateLock(); err != nil {
+		return err
+	}
 	b.ensureWikiWorker()
 	// S2 source capture: snapshot office activity into the immutable source
 	// layer off the broker's hot path. Started right after the wiki worker so
@@ -645,6 +655,7 @@ func (b *Broker) Start() error {
 		if b.lifecycleCancel != nil {
 			b.lifecycleCancel()
 		}
+		b.releaseStateLock()
 		return err
 	}
 	return nil
@@ -1059,6 +1070,10 @@ func (b *Broker) Stop() {
 			log.Printf("broker stop: wiki worker still draining after 10s; continuing")
 		}
 	}
+
+	// Release the office single-instance lock last, once nothing writes
+	// state anymore. A successor broker may start as soon as Stop returns.
+	b.releaseStateLock()
 }
 
 // handleWebToken returns the broker token to localhost clients without requiring auth.
