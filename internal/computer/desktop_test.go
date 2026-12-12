@@ -11,8 +11,6 @@ import (
 func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 	script := EnsureDesktopCommand()
 	for _, want := range []string{
-		"pgrep -x supervisord",
-		"/usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
 		CuaExecutable + " status --socket " + CuaSocket,
 		CuaExecutable + " serve --socket " + CuaSocket + " --permission-mode standard",
 		"cua_driver/bin/cua-driver",
@@ -37,5 +35,26 @@ func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 	}
 	if len(script) > MaxCommandLength {
 		t.Fatalf("revive script is %d chars, over the %d exec cap", len(script), MaxCommandLength)
+	}
+}
+
+// TestSupervisorLaunchCommand pins the detached launch: boot grace first,
+// stale X sockets cleared, supervisord exec'd in the foreground (it
+// daemonizes itself) as a runtime-owned job. It must never contain a
+// sudoPROXY launch — PAM teardown kills those when the exec session ends.
+func TestSupervisorLaunchCommand(t *testing.T) {
+	script := SupervisorLaunchCommand()
+	for _, want := range []string{
+		"sleep 5",
+		"pgrep -x supervisord",
+		"rm -f /tmp/.X11-unix/X*",
+		"exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("SupervisorLaunchCommand missing %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "sudo") {
+		t.Fatalf("launch must run directly as root, not via sudo (PAM teardown kills it):\n%s", script)
 	}
 }

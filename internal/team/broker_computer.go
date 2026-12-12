@@ -10,6 +10,7 @@ package team
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -666,6 +667,20 @@ func (s *computerService) apply(ctx context.Context, slug string, action compute
 }
 
 // provision creates a missing computer or wakes an asleep one.
+// ensureDesktop revives a sandbox desktop whose process tree did not
+// survive a stop/start: supervisord first via a detached runtime-owned job
+// (plain exec-session launches die with the session), then the
+// desktop-user ensure (driver binary + daemon).
+func (s *computerService) ensureDesktop(ctx context.Context, rt computer.Runtime, target computer.Target) {
+	if rt == computer.RuntimeMsb {
+		args := []string{"exec", "-d", "-u", "root", target.ContainerName, "--", "sh", "-lc", computer.SupervisorLaunchCommand()}
+		if _, _, err := s.runner(ctx, string(rt), args, computerEnsureTimeout); err != nil {
+			log.Printf("computer: supervisor launch job failed for %s: %v", target.ContainerName, err)
+		}
+	}
+	_, _ = computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
+}
+
 func (s *computerService) provision(ctx context.Context, slug string) error {
 	rt := s.runtimeStatus(ctx, true)
 	if !rt.DaemonUp {
@@ -681,7 +696,15 @@ func (s *computerService) provision(ctx context.Context, slug string) error {
 		}
 	case st.Container == computer.ContainerStopped:
 		if err := s.apply(ctx, slug, computer.ActionStart); err != nil {
-			return err
+			// The container may have been started out-of-band between our
+			// inspect and apply (msb exec auto-resumes stopped sandboxes).
+			// If it is actually running now, fall through to the ensure
+			// below instead of failing the provision.
+			fresh := s.inspector.Inspect(ctx, rt, s.target(slug))
+			if fresh.Container != computer.ContainerRunning {
+				return err
+			}
+			st = fresh
 		}
 	}
 	// A sandbox keeps its filesystem across a stop/start but loses every
@@ -690,7 +713,7 @@ func (s *computerService) provision(ctx context.Context, slug string) error {
 	// before the readiness probe looks. Failures stay non-fatal: waitReady
 	// reports the real state.
 	if rt.Runtime == computer.RuntimeMsb && !st.Ready {
-		_, _ = computer.ExecShellTimeout(ctx, s.runner, rt.Runtime, s.target(slug), computer.EnsureDesktopCommand(), computerEnsureTimeout)
+		s.ensureDesktop(ctx, rt.Runtime, s.target(slug))
 	}
 	return nil
 }

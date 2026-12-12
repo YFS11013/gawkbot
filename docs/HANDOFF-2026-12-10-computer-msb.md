@@ -118,12 +118,19 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
 - 成员:`cos.computer=sandbox`;`GET /computer/runtime` 返回
   `runtime=msb daemon_up=true image=true`;cos 沙箱
   `gawkbot-computer-f7a7c1ba068eac0c` 已 provision 到 `state=ready`。
-- **新沙箱首启已全自动**:`EnsureDesktopCommand` 发现二进制缺失或版本不对时,
+- **新沙箱首启的 wheel 已全自动**:`EnsureDesktopCommand` 发现二进制缺失或版本不对时,
   自行下载钉版 wheel(大小+SHA-256 双校验,断点不续传以免拼坏,失败从头重下),
   用 `mktemp` 私有目录解压(zipfile 不保留执行位,按普通文件判断后 install),
   `pkill` 旧 daemon 让 supervisor 以新二进制重启。ensure 用 4 分钟预算
   (`computerEnsureTimeout`),且回合挂载时容器在跑但桌面未就绪也会先 ensure。
-  后台进程必须 `setsid` 脱离会话——`msb exec` 会话结束会清掉普通子进程(已实测)。
+- **未解决的冷恢复竞态(2026-12-12 主办公室实测)**:`msb start` 只恢复快照、
+  不重跑 entrypoint,`supervisord` 在恢复后缺失是常态。产品侧用 detached
+  runtime-owned job 拉起 supervisord——手动同参命令可稳定存活,但 broker 在
+  provision 中紧接着跑 cua ensure 时仍会竞态失败(daemon not running),
+  隔离办公室长运行实例不受影响(入口 supervisord 常在)。手动兜底(已验证):
+  `msb exec -d -u root <sb> -- sh -lc 'sleep 5; pgrep -x supervisord >/dev/null || (rm -f /tmp/.X11-unix/X*; exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf)'`
+  后立刻 provision/resume。根治方向:回合挂载路径等待 detached job 就绪
+  (supervisorctl ping 轮询)或改由 broker 侧轮询至 daemon 可见再继续。
 
 ## 相关文件
 

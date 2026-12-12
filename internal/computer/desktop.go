@@ -20,6 +20,22 @@ import (
 //
 // Paths come from CuaExecutable/CuaSocket so the script can never drift from
 // what the inspector and the MCP bridge actually use.
+// SupervisorLaunchCommand relaunches the desktop supervisor when a resumed
+// sandbox lost it. It runs as a DETACHED msb exec job (see ensureDesktop):
+// a plain exec-session launch dies with the session even under setsid/sudo
+// (verified live), while a runtime-owned job survives. The 5s grace lets a
+// cold-resume guest init settle first — launching into that window gets
+// swept away when init completes, and msb start never reruns the entrypoint.
+func SupervisorLaunchCommand() string {
+	return strings.Join([]string{
+		"sleep 5",
+		"pgrep -x supervisord >/dev/null 2>&1 && exit 0",
+		"[ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ] || exit 0",
+		"rm -f /tmp/.X11-unix/X*",
+		"exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
+	}, "\n")
+}
+
 func EnsureDesktopCommand() string {
 	dir := CuaSocket[:strings.LastIndex(CuaSocket, "/")]
 	program := strings.Join([]string{
@@ -33,12 +49,9 @@ func EnsureDesktopCommand() string {
 		`stdout_logfile=/tmp/gawkbot-cua-driver.log`,
 	}, `\n`)
 	return strings.Join([]string{
-		"if ! pgrep -x supervisord >/dev/null 2>&1 && [ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ]; then",
-		// setsid: msb exec session teardown kills session children despite
-		// nohup; a new session survives (verified live in the sandbox).
-		"  sudo -n setsid /usr/bin/supervisord -c /etc/supervisor/supervisord.conf >/tmp/supervisord.log 2>&1 </dev/null &",
-		"fi",
-		"for i in $(seq 20); do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && break; sleep 0.5; done",
+		// Require the X server process too: a stale socket file alone is not
+		// readiness (it survives across stop/start in /tmp).
+		"for i in $(seq 20); do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && pgrep -x Xtigervnc >/dev/null 2>&1 && break; sleep 0.5; done",
 		`display=${DISPLAY:-$(find /tmp/.X11-unix -maxdepth 1 -name "X*" -printf ":%f\n" 2>/dev/null | sed "s/:X/:/" | head -1)}`,
 		"display=${display:-:0}",
 		// Fresh sandboxes ship only the base image's older driver in the venv;

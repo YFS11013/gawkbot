@@ -32,10 +32,17 @@ func ExecShell(ctx context.Context, run Runner, rt Runtime, target Target, comma
 // script needs more than ExecTimeout on a cold sandbox (it may download the
 // pinned driver wheel at a few hundred KB/s before it can install it).
 func ExecShellTimeout(ctx context.Context, run Runner, rt Runtime, target Target, command string, timeout time.Duration) (ExecResult, error) {
+	return execShellAs(ctx, run, rt, target, command, timeout, "cua")
+}
+
+// execShellAs is ExecShellTimeout against an explicit guest user. Only
+// "cua" is used today; the parameter exists for the supervisor-launch path
+// if a root variant is ever needed again.
+func execShellAs(ctx context.Context, run Runner, rt Runtime, target Target, command string, timeout time.Duration, user string) (ExecResult, error) {
 	if len(command) > MaxCommandLength {
 		return ExecResult{}, fmt.Errorf("command is too long (maximum %d characters)", MaxCommandLength)
 	}
-	args := []string{"exec", "-u", "cua", "-e", "HOME=/home/cua", "-e", "DISPLAY=" + Display, "-w", WorkspaceGuest, target.ContainerName}
+	args := []string{"exec", "-u", user, "-e", "HOME=/home/cua", "-e", "DISPLAY=" + Display, "-w", WorkspaceGuest, target.ContainerName}
 	if rt == RuntimeMsb {
 		args = append(args, "--")
 	}
