@@ -40,6 +40,37 @@ func SupervisorLaunchCommand() string {
 		"exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf"
 }
 
+// joinShellStatements joins script lines into a single line. Multi-line
+// scripts sent through the one-shot (non-stream) msb exec path are
+// truncated at the first newline — verified live 2026-12-13: the broker
+// exec of this ensure script returned exit 0 in 0.2s having run only
+// the first loop — so the ensure must be one line like the supervisor
+// launch. Statement separators: a newline after then/do/else/in or
+// after a case `;;` becomes a space; every other line boundary becomes
+// "; ". A stray "; " after then/do/else/;; would be a syntax error.
+func joinShellStatements(lines []string) string {
+	var b strings.Builder
+	prev := ""
+	for _, ln := range lines {
+		s := strings.TrimSpace(ln)
+		if s == "" {
+			continue
+		}
+		if prev != "" {
+			if strings.HasSuffix(prev, "then") || strings.HasSuffix(prev, "do") ||
+				strings.HasSuffix(prev, "else") || strings.HasSuffix(prev, " in") ||
+				strings.HasSuffix(prev, ";;") || strings.HasSuffix(prev, "&") {
+				b.WriteString(" ")
+			} else {
+				b.WriteString("; ")
+			}
+		}
+		b.WriteString(s)
+		prev = s
+	}
+	return b.String()
+}
+
 func EnsureDesktopCommand() string {
 	dir := CuaSocket[:strings.LastIndex(CuaSocket, "/")]
 	program := strings.Join([]string{
@@ -52,7 +83,7 @@ func EnsureDesktopCommand() string {
 		`redirect_stderr=true`,
 		`stdout_logfile=/tmp/gawkbot-cua-driver.log`,
 	}, `\n`)
-	return strings.Join([]string{
+	return joinShellStatements([]string{
 		// Require the X server process too: a stale socket file alone is not
 		// readiness (it survives across stop/start in /tmp).
 		"for i in $(seq 20); do ls /tmp/.X11-unix/X* >/dev/null 2>&1 && pgrep -x Xtigervnc >/dev/null 2>&1 && break; sleep 0.5; done",
@@ -76,7 +107,13 @@ func EnsureDesktopCommand() string {
 		`    d=$(mktemp -d /tmp/cw.XXXXXX); python3 -m zipfile -e "$wp" "$d"`,
 		`    if [ -f "$d"/cua_driver/bin/cua-driver ]; then`,
 		`      sudo -n install -D -m 0755 "$d"/cua_driver/bin/cua-driver ` + CuaExecutable + ` 2>/dev/null || install -D -m 0755 "$d"/cua_driver/bin/cua-driver ` + CuaExecutable + ` 2>/dev/null || true`,
-		`      pkill -f '[c]ua-driver serve' 2>/dev/null; sleep 2; installed=1`,
+		// pkill by exact process name, never -f: the ensure shell's own
+		// cmdline embeds the daemon launch text ("cua-driver serve
+		// --socket ..." in the program definition below), so a -f pattern
+		// matches and kills the ensure script itself mid-run — verified
+		// live (script dies at the pkill line, program never registers,
+		// fresh sandboxes never get a driver). -x matches comm only.
+		`      pkill -x cua-driver 2>/dev/null; sleep 2; installed=1`,
 		`    fi`,
 		`  fi`,
 		`  if [ -z "$installed" ] && [ ! -x ` + CuaExecutable + ` ]; then`,
@@ -101,5 +138,5 @@ func EnsureDesktopCommand() string {
 		"    for i in $(seq 20); do " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1 && break; sleep 0.5; done",
 		"  fi",
 		"fi",
-	}, "\n")
+	})
 }

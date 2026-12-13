@@ -25,16 +25,52 @@ func TestEnsureDesktopCommandUsesBridgePaths(t *testing.T) {
 		linuxWheels["aarch64"].URL,
 		"sha256sum -c",
 		"python3 -m zipfile -e",
+		"pkill -x cua-driver",
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("EnsureDesktopCommand missing %q:\n%s", want, script)
 		}
+	}
+	// pkill -f would match the ensure shell's own cmdline (it embeds the
+	// daemon launch text) and kill the script mid-install on fresh
+	// sandboxes — verified live 2026-12-13. Match by process name only.
+	if strings.Contains(script, "pkill -f") {
+		t.Fatalf("ensure script must not pkill -f (matches its own cmdline):\n%s", script)
+	}
+	// One-shot msb exec truncates multi-line scripts at the first
+	// newline (verified live: broker exec of the multi-line ensure
+	// returned 0.2s exit 0 having run only the first loop). The ensure
+	// must be a single line, joined by joinShellStatements.
+	if strings.Contains(script, "\n") {
+		t.Fatalf("ensure script must be a single line (one-shot exec truncates at newline):\n%s", script)
 	}
 	if strings.Contains(script, "/opt/gawkbot/run/cua.sock") {
 		t.Fatalf("the revive script must dial CuaSocket, not a stale path:\n%s", script)
 	}
 	if len(script) > MaxCommandLength {
 		t.Fatalf("revive script is %d chars, over the %d exec cap", len(script), MaxCommandLength)
+	}
+}
+
+func TestJoinShellStatements(t *testing.T) {
+	got := joinShellStatements([]string{
+		"for i in 1 2; do echo $i; done",
+		"if [ -f x ]; then",
+		"  echo yes",
+		"else",
+		"  echo no",
+		"fi",
+		"case $(uname -m) in",
+		"x86_64) wu=a ;;",
+		"*) wu=b ;;",
+		"esac",
+		"echo done",
+		"sleep 1 &",
+		"echo after",
+	})
+	want := "for i in 1 2; do echo $i; done; if [ -f x ]; then echo yes; else echo no; fi; case $(uname -m) in x86_64) wu=a ;; *) wu=b ;; esac; echo done; sleep 1 & echo after"
+	if got != want {
+		t.Fatalf("joinShellStatements:\n got %q\nwant %q", got, want)
 	}
 }
 

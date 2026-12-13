@@ -686,8 +686,15 @@ func (s *computerService) ensureDesktop(ctx context.Context, rt computer.Runtime
 		}
 		s.waitSupervisor(ctx, rt, target)
 	}
-	if _, err := computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout); err != nil {
+	// ExecShellTimeout converts a guest non-zero exit into result.ExitCode
+	// with a nil error, so check both: a script that dies mid-install
+	// (e.g. killed by its own pkill) must surface in the broker log.
+	res, err := computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
+	switch {
+	case err != nil:
 		log.Printf("computer: desktop ensure failed for %s: %v", target.ContainerName, err)
+	case res.ExitCode != 0:
+		log.Printf("computer: desktop ensure exited %d for %s: stdout=%q stderr=%q", res.ExitCode, target.ContainerName, res.Stdout, res.Stderr)
 	}
 }
 
