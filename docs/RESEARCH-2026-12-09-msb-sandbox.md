@@ -138,6 +138,18 @@ bot 回合调用 `computer_*` 工具操作沙箱桌面(`POST /computer/cos/scree
   (status 对单个程序非 RUNNING 时本身非零退出,不能单看 rc)。
 - **`execShellAs` 把 guest 非零退出吞成 `(result, nil)`**:只看 err 的调用方
   看不见脚本失败。ensure 类调用必须同时查 `result.ExitCode` 并落日志(`ensureDesktop`)。
+- **双引号命令替换里的重定向会让 one-shot exec 在 host 侧直接失败**(2026-12-13
+  二分实测):`"$(stat -c%s "$wp" 2>/dev/null)"` 这类写法在 guest 执行前就被
+  msb host 以「系统找不到指定的路径」拒绝;无引号的 `$(... 2>/dev/null)` 和无重定向的
+  `"$(...)"` 都正常。写脚本时先无引号赋值给变量、再比较变量。另:guest 命令通道有
+  ~4k 长度上限(3598 字符可跑、3953 字符被拒),长脚本须拆段分别 exec
+  (`EnsureDesktopParts`:安装段/注册段各 ~2k)。
+- **wheel 下载走镜像优先+真断点续传**(2026-12-13):PyPI 官方源在沙箱内实测
+  ~408KB/s(26MB 需 ~64s,午后更慢且可能吃光 ensure 的 4 分钟预算后从零重下),
+  Aliyun 镜像同路径 ~3.7MB/s;pinned SHA256 保证任一来源的完整性。下载段先
+  Aliyun 后官方,`curl -C -` 续传(半成品跨镜像、跨 ensure 轮次保留,仅完整但
+  校验失败才删),`--speed-time/--speed-limit` 让停滞的源快速熔断,不再让脚本
+  死在下载一步、连 venv 垫底安装都执行不到。
 - **冷恢复现状**(2026-12-13,提交 `ecd9425`+`0f0385f`):detached 单行 launch 拉
   supervisord → `waitSupervisor` 以 status 探针等 ≤60s → ensure(单行) →
   `waitReadyWithEnsure` 可重试失败再 ensure 一次并续租;双办公室各 3 冷周期验证通过。

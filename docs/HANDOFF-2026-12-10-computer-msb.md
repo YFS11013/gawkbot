@@ -199,6 +199,12 @@ one-shot exec 同样在首个换行截断多行脚本。修法:`pkill -x cua-dri
 回归:forex 沙箱 binary 降回 0.12.4 后走 broker provision 全路径,
 自动升级 0.20.0 并 ready(driver RUNNING)。教训:新建沙箱走安装分支
 才暴露的路径,cos 这类已装好 pinned 版本的沙箱永远测不到。
+同日续完第三层(镜像/续传,已部署 `CD8D0F7E…`,回滚点 `*.bak-20261213-resume`):
+wheel 下载改 Aliyun 优先+官方兜底(实测 3.7MB/s vs 408KB/s)+`curl -C -` 真续传+
+慢速熔断;且发现双引号命令替换内带 `2>/dev/null` 会让 one-shot exec 在 host 侧
+直接被拒(改为无引号赋值先行),ensure 拆两段 exec 避开 guest 命令 ~4k 上限。
+回归:binary 降回 0.12.4+wheel 截断至 5MB 后 broker provision 全路径自动续传
+补齐、升级 0.20.0 并 ready。细节见 RESEARCH §10 同日新增条目。
 
 ## 相关文件
 
