@@ -138,9 +138,58 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   `msbjourney/.wuphf/team/`),pid 文件同理;锁防的是同办公室双开覆盖。
   bigpickle 复核有条件通过,高优先级误报已修(真实锁错误不再冒充"已在运行")。
   两办公室当前运行的都是锁版本二进制。
-- **主办公室冒烟任务未完成**:ACMER-4536(截图描述桌面)多次卡在挂载
-  (daemon not running)与一次 opencode 上游 UnknownError,任务仍挂在
-  running/breakdown,续跑前先手动 detached 拉活沙箱再 resume。
+- **主办公室冒烟任务已完成(2026-12-13)**:ACMER-4536 已 done/approved
+  (08:21 北京,cos 回合 status=ok 64.5s,截图描述见频道 msg-4776..4779)。
+  路径:先根治冷恢复(下节),再把主模型切到 subq(见下节末)。
+
+## 冷恢复竞态根治(2026-12-13)
+
+根因有三层,全部实测确认:
+
+1. **detached 多行命令被截断**:`SupervisorLaunchCommand` 原为多行
+   `-lc` 脚本;`msb jobs <sb> -a --format json` 显示 broker 提交的
+   detached 任务记录只有 `["sh","-lc","sleep 5"]`——多行脚本在
+   detached 提交路径上断在第一个换行,supervisord 那行从未执行,
+   而提交本身仍 exit 0(静默失败)。隔离办公室此前「能起」是快照
+   恢复带回了旧 supervisord,不是启动命令生效。修法:命令改为单行
+   分号形式,并加单测钉死「不得含换行」(`desktop.go`/`desktop_test.go`)。
+2. **探针命令不存在**:镜像的 supervisorctl 无 `ping` 子命令
+   (`Unknown syntax: ping`)。改探针为 `supervisorctl status`,
+   以「exit 0 或输出含 RUNNING」判就绪(`waitSupervisor`,
+   `broker_computer.go`)。超时只记日志不失败。
+3. **ensure 只跑一次**:`mountForTurn` 改走 `waitReadyWithEnsure`——
+   可重试失败(容器在跑/受管/非 unsafe)时再 ensure 一次并 Touch 租约;
+   硬失败不重试。另:ensure 错误不再吞掉,打日志。
+
+部署:双办公室均已换 `714CBB0A…` 二进制(隔离
+`%TEMP%\wuphf-msb.exe`、主仓库 `gawkbot-fix.exe`,均含单实例锁);
+回滚点为主办公室 `gawkbot-fix.exe.bak-20261212-coldresume`、
+隔离 `%TEMP%\wuphf-msb.exe.bak-20261212-coldresume`(均为修复前二进制)。
+验收:两办公室各 3 个冷周期(msb stop→等 12s 避开 10s 就绪缓存→
+broker 自动 provision→`supervisorctl status` 取证)全过,每周期日志
+`supervisor ready after 7-8s`、cua-driver RUNNING;provision 响应偶见
+HTTP 10054 连接重置,不影响结果(轮询状态为准)。
+P0:`tech-radar-weekly` payload 已补「终端取证优先/浏览器限时」段
+(1636→1859 字,PATCH 后读回验证),周一首跑不变。
+
+ACMER-4536 仍未完成的原因(模型层,与沙箱无关):cos 回合死于主模型
+`hy4-flash-free` 上游(`UnknownError: Unexpected server error`;
+fallback attempt 死于 `messages[2].reasoning_details: cannot preserve`)。
+直调判据:`opencode run --model opencode-go/hy4-flash-free` 同样
+UnknownError(ref err_2e54259f);`iceman-contributor-free` 直调 OK。
+cos 的 `status=ok` 回合停在 2026-11-27。2026-12-13 已处置:操作员
+拍板换 ember 或 subq,两者直测均 OK,选 subq-savant-1.4-free
+(隔离办公室在用的主模型,headless 回合有实测记录)。watchdog 脚本
+(UTF-16,BOM 保持)与用户级 `WUPHF_OPENCODE_MODEL` 同步改为 subq,
+备份 `broker-watchdog.ps1.bak-20261213-modelswitch`;按 Restart-Broker
+配方重启主办公室后 `provider_model=opencode-go/subq-savant-1.4-free`,
+`DRIFT: none`;操作员消息 msg-4775 唤醒后 cos 回合 status=ok(64.5s),
+ACMER-4536 done/approved。回滚:恢复 watchdog 备份+用户 env 改回
+hy4-flash-free+按配方重启。
+
+附带观察(本轮未处理):forex-watch 沙箱的 cua-driver 二进制缺失
+(ENOENT `/usr/local/libexec/gawkbot/cua-driver`),其 supervisor 探针
+正常但 driver 起不来,ensure 的 wheel 安装在该沙箱没有落地,需单独查。
 
 ## 相关文件
 

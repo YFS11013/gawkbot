@@ -960,3 +960,22 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 验证：二进制 hash 一致、`/health` ok、`wiki_ready=true`、`due_only=true` 为 0、`DRIFT: none`。
 - 生产冒烟 `msg-4483` → cos `msg-4486`：`OK 2026-11-27T14:57:24Z`，直接使用 packet 的 Broker UTC，无 websearch。
 - Opencode session `ses_de27d209bffe6ygPda53q6v1bh`：1 次 `team_broadcast`，2 次模型调用，input 54,135 + 485、cache read 0 + 54,016、output 94；对比原 PING 的 3 次 websearch / 6 次模型调用 / 354,224 tokens。
+
+### P0：tech-radar-weekly payload 补纪律（2026-12-12）
+
+- 对隔离办公室（7910）`tech-radar-weekly` 走 `PATCH /scheduler/tech-radar-weekly` 追加「终端取证优先、浏览器核查限时约 20%、预算不足先落证据再收尾」段（payload 1636→1859 字），GET 读回验证在尾部；`next_run` 不变（2026-12-14T09:00:00Z），`enabled=true`。
+
+### computer 冷恢复根治部署（2026-12-13）
+
+- 根因（`msb jobs` 实证）：detached 多行启动脚本被截断在换行后、镜像 supervisorctl 无 `ping` 子命令、挂载只 ensure 一次。修复：单行启动命令 + `supervisorctl status` 探针（60s 预算、超时不失败）+ `waitReadyWithEnsure` 重试一次并续租；单测 `TestWaitSupervisor*` 四条 + `go vet` 通过。
+- 部署：双办公室二进制 SHA256 `714CBB0A8DB1E09BF1ED83F8FA145F9270845D8161F3185A9878C3C2FD44C24E`（隔离 `%TEMP%\wuphf-msb.exe` pid 8524、主 `gawkbot-fix.exe` pid 33068，后者按 watchdog `Restart-Broker` 配方：预写 restart stamp、只停主进程树、env 与 `logs\broker.log/.err.log` 重定向逐项镜像）。回滚点：主 `gawkbot-fix.exe.bak-20261212-coldresume`、隔离 `%TEMP%\wuphf-msb.exe.bak-20261212-coldresume`。
+- 验收：两办公室各 3 冷周期（msb stop→等 12s→自动 provision→ready 且 cua-driver RUNNING，日志 `supervisor ready after 7-8s`）全过；主 `/health` ok（`hy4-flash-free`）、部署当刻 `due_only=0`。
+- ACMER-4536 未完成（模型层，非本次范围）：resume 返回 `changed=false`；操作员消息 `msg-4681` 唤醒后 cos 回合错误为 `UnknownError: Unexpected server error` 与 `APIError: messages[2].reasoning_details: cannot preserve`（频道 msg-4678..4685）。直调判据：`hy4-flash-free` 同样 UnknownError（ref `err_2e54259f`），`iceman-contributor-free` 返回 OK。下一步二选一（操作员拍板）：等主模型恢复后让 follow-up 自动重试（已排期 2026-12-12T17:10:16Z），或改 watchdog 主模型为 iceman 并重启主办公室。
+- 附带发现（未处理）：forex-watch 沙箱 cua-driver 二进制缺失（ENOENT），supervisor 探针正常但 driver 不起，ensure 的 wheel 安装未落地，需单独排障。
+
+### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
+
+- 背景：主模型上游持续 UnknownError（直测 ref `err_41eecdd5`，今晨 follow-up 重试仍三连败），cos 回合 `status=ok` 停在 2026-11-27。操作员拍板换 ember 或 subq；直测两者均 OK（`Reply with exactly: OK`），选 subq-savant-1.4-free（隔离办公室在用、headless 实测在案）。
+- 落点：watchdog 脚本 `Restart-Broker` 的 `WUPHF_OPENCODE_MODEL`（文件为 UTF-16LE+BOM，字节级替换保持编码；备份 `broker-watchdog.ps1.bak-20261213-modelswitch`）+ 用户级环境变量同步改为 subq。回滚：恢复该备份、用户 env 改回 `hy4-flash-free`、按配方重启。
+- 生效：按 restart stamp 配方重启主办公室（只停主进程树），`/health provider_model=opencode-go/subq-savant-1.4-free`、`due_only=0`、`DRIFT: none`（16 job / 4 计划任务 / 1 运行中二进制）。
+- 验收：操作员消息 `msg-4775` 唤醒后 cos 回合 `status=ok`（64.5s，首工具 34.9s），ACMER-4536 `done/approved`（2026-12-13T00:21:49Z），频道 msg-4776..4779 为截图描述与完成确认（XFCE 桌面 1280×900、无应用窗口）。

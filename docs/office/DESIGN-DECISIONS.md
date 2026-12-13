@@ -1266,3 +1266,15 @@ xAI 工程师在原帖的解释，把「跑没跑」这个问题拆成了两种�
 ### 11.6 与 §10 的关系
 
 §10 回答「多智能体能跑到哪」（架构层面），本节回答「什么样的产物值得交给它」（选型层面）。两者不冲突：§10 说审阅回合要换干净上下文，本节说审阅的**产物**必须落盘。
+
+## 12. msb 沙箱冷恢复竞态根治（2026-12-13）
+
+承接 HANDOFF-2026-12-10「未解决的冷恢复竞态」。最终根因不是时序竞态本身，而是两处静默哑火：
+
+1. **detached 多行脚本被截断**：`msb jobs <sb> -a --format json` 实证——经 broker 提交的 detached 任务只剩首行 `sleep 5`，`exec supervisord` 从未下达，提交却 exit 0。隔离办公室此前成功是快照恢复带回旧 supervisord（假象）。修法：启动命令改单行分号形式，单测钉死无换行。
+2. **探针命令不存在**：镜像 supervisorctl 无 `ping`（`Unknown syntax: ping`，rc=1）。探针改 `supervisorctl status`，以 exit 0 或输出含 RUNNING 判就绪；60s 超时只记日志。
+3. **ensure 只跑一次**：`waitReadyWithEnsure` 在可重试失败时再 ensure 一次并续租；硬失败（容器不在/未受管/unsafe）不重试。ensure 错误由吞掉改为记日志。
+
+部署与验收：双办公室换 `714CBB0A…`（含单实例锁 `f8126ae` 基线之上的本次修复）；回滚点为主 `gawkbot-fix.exe.bak-20261212-coldresume`、隔离 `%TEMP%\wuphf-msb.exe.bak-20261212-coldresume`。两办公室各 3 冷周期全过（stop→等 12s 破 10s 就绪缓存→自动 provision→driver RUNNING；broker 日志 `supervisor ready after 7-8s`）。定向单测（`TestWaitSupervisor*` 四条）与 `go vet` 通过。
+
+未混入本修复的两条独立问题：① ACMER-4536 冒烟任务现卡在模型层（主模型 `hy4-flash-free` 上游 UnknownError、fallback 死于 reasoning_details 不可保留；直调判据见 HANDOFF），cos 回合 `status=ok` 停在 2026-11-27，与沙箱修复无关，处理需操作员拍板换主模型或等上游恢复；② forex-watch 沙箱 driver 二进制 ENOENT，wheel 安装未落地，单独排障。
