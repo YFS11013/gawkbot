@@ -1024,6 +1024,8 @@ $env:WUPHF_HEADLESS_MODEL_FALLBACK = 'opencode-go/iceman-contributor-free'
 
 不配该变量 = 完全回到旧行为（同模型重试两次后失败）。`codex` 运行时同样读这个覆盖；claude / cli-agent / openai-compat 未接（回退 model id 与它们的 provider 不通用）。
 
+**2026-12-13 补充：主模型整体死亡时，回合内 fallback 不是可靠修复。** `hy4-flash-free` 上游持续 `UnknownError: Unexpected server error`（直调判据：`opencode run --model opencode-go/hy4-flash-free` 同样失败）期间，cos 回合形态是同模型两次秒失败 → fallback 尝试死于 `APIError: messages[2].reasoning_details: cannot preserve`：主模型已写入会话的 reasoning_details 切到 fallback 模型后无法保留，回合内换模型救不回来。正解是**直接把主模型切走并重启**（新会话干净生效）：2026-12-13 主办公室主模型改为 `opencode-go/subq-savant-1.4-free`（watchdog env + 用户 env 同步，回滚见 TODO-NEXT 同日条），首个唤醒回合即 `status=ok`。ember 直测同样可用，但无 headless 实测记录，故未选。
+
 ### 14.15 done 必须有产物、cancel 必须真的停（2026-11-08）
 
 Journey 2 暴露的两个缺陷（`core-loop-runs/2026-11-08-journey2/scorecard.md` §4 的 J2-1 / J2-3），同批修。

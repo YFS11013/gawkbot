@@ -84,6 +84,15 @@ bash scripts/test-web.sh
 bash scripts/test-web.sh web/src/path/to/file.test.ts
 ```
 
+Full-suite runs must happen in a normal (unsandboxed) environment. A
+permission-restricted sandbox denies writes the suite depends on (temp
+test homes, `~/.config/git`, `tasklist`), which both fails unrelated
+tests and inflates runtime several-fold — 2026-12-13: `internal/team`
+hit a 480s timeout inside the sandbox but passes in 598s outside it,
+with the timeout stack landing on an innocent git-commit wait. To tell
+"slow" from "hung": check that the test binary's CPU is still advancing,
+and re-run with `-timeout 480s` so a real hang names the running test.
+
 Web UI commands run from `web/`:
 
 ```bash

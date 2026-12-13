@@ -122,6 +122,25 @@ bot 回合调用 `computer_*` 工具操作沙箱桌面(`POST /computer/cos/scree
 - **并发回合抢租约**:同一 bot 约 60s 后会再被唤醒一个回合,先跑的回合
   持有 90s TTL 租约(poller 持续 Touch),后到的回合 mount 失败、裸跑并
   把任务误标 blocked。缓解:挂载时带上限等待重试(`ClaimWait`)。
+- **多行 `-lc` 脚本在 detached 与 one-shot 两种 exec 路径上都被截断在第一个换行**(2026-12-13 实测):`msb jobs <sb> -a --format json`
+  显示 broker 提交的 detached 任务 command 只剩首行(如 `["sh","-lc","sleep 5"]`),
+  one-shot exec 同样只跑首行——全部 exit 0 静默「成功」。凡经 msb exec
+  发送的脚本必须单行(分号拼接):`SupervisorLaunchCommand`、
+  `EnsureDesktopCommand`(经 `joinShellStatements` 拼接)均已单行化并有
+  单测钉死无换行。排查同类假成功先看 `msb jobs` 的 command 数组,不要只看提交返回值。
+- **ensure 脚本内的 `pkill -f` 会杀掉自己**:脚本命令行里嵌着 daemon 启动文本
+  (`cua-driver serve --socket ...`),`-f` 模式连 ensure shell 一起匹配,安装段之后
+  的代码(program 注册/拉起 daemon)永远执行不到。按进程名 `pkill -x cua-driver`
+  匹配 comm。教训:已装好 pinned 版本的沙箱走快路径,永远测不到安装分支——
+  回归必须用降级 binary 的真沙箱走全路径(2026-12-13 forex-watch 实测)。
+- **`supervisorctl ping` 在该镜像不存在**(`Unknown syntax: ping`,rc=1):
+  探针用 `supervisorctl status`,以 exit 0 或输出含 RUNNING 判就绪
+  (status 对单个程序非 RUNNING 时本身非零退出,不能单看 rc)。
+- **`execShellAs` 把 guest 非零退出吞成 `(result, nil)`**:只看 err 的调用方
+  看不见脚本失败。ensure 类调用必须同时查 `result.ExitCode` 并落日志(`ensureDesktop`)。
+- **冷恢复现状**(2026-12-13,提交 `ecd9425`+`0f0385f`):detached 单行 launch 拉
+  supervisord → `waitSupervisor` 以 status 探针等 ≤60s → ensure(单行) →
+  `waitReadyWithEnsure` 可重试失败再 ensure 一次并续租;双办公室各 3 冷周期验证通过。
 
 遗留:`scripts/oci-fetch.ps1` 是否入库;`cuatest` 沙箱回收;broker 后台
 进程须 detached 启动(禁止重定向到文件,stdio 句柄继承会挂死前台)。
@@ -153,3 +172,7 @@ $tok = (Get-Content "$env:TEMP\wuphf-broker-token-7910" -Raw).Trim()
   挂载目录 → `python3 -m zipfile -e` 解压 → `install -D -m 0755` 到 `CuaExecutable`;
   daemon 交 supervisor:`[program:cua-driver]` 追加进主 `supervisord.conf` 后
   `supervisorctl reread && supervisorctl update`(该镜像无 include,conf.d 无效)。
+- detached 任务实际收到了什么:`msb jobs <name> -a --format json`
+  (看 command 数组与 state;`lost` = 沙箱重启时在飞的任务)。
+- supervisor 就绪探针:`supervisorctl status`(该镜像无 `ping` 子命令;
+  输出含 RUNNING 即 supervisorctl 可达,单个程序非零退出不代表不可达)。

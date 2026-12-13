@@ -185,6 +185,15 @@ When a human or AI delegates work to a sub-agent through `codex exec`, Claude's
    rationale rather than commit a half-fix."
 7. A scope boundary listing files the agent SHOULD touch and files it SHOULD NOT
    touch, especially when multiple agents run in parallel.
+8. Dispatch-tool failure modes: if the spawn call itself returns
+   "unsupported call" (e.g. `multi_agent_v1.spawn_agent` under a custom
+   model provider), stop varying parameters — agent_type/model/fork
+   variations do not change router behavior. Under non-OpenAI providers
+   namespaced tool calls can arrive flattened (`multi_agent_v1.spawn_agent`
+   with no namespace), which the router misses (openai/codex#42488);
+   whether it works is parent-model dependent (`list_agent_models`
+   succeeding does not prove spawn works). Switch the parent model or
+   session, or fall back to an external runner, and say which you did.
 
 Copy-paste this dispatch template and fill in the bracketed sections before
 sending it to a sub-agent:
