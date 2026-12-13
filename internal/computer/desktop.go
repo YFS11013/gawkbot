@@ -26,14 +26,18 @@ import (
 // (verified live), while a runtime-owned job survives. The 5s grace lets a
 // cold-resume guest init settle first — launching into that window gets
 // swept away when init completes, and msb start never reruns the entrypoint.
+//
+// The command MUST be a single line. Verified live via `msb jobs`: a
+// detached job submitted with a multi-line -lc script is truncated at
+// the first newline (only "sleep 5" reaches the guest), so the
+// supervisord exec never runs while the submission still exits 0. The
+// interactive exec path does not truncate, which is why the multi-line
+// EnsureDesktopCommand is fine there but this one is not.
 func SupervisorLaunchCommand() string {
-	return strings.Join([]string{
-		"sleep 5",
-		"pgrep -x supervisord >/dev/null 2>&1 && exit 0",
-		"[ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ] || exit 0",
-		"rm -f /tmp/.X11-unix/X*",
-		"exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf",
-	}, "\n")
+	return "sleep 5; pgrep -x supervisord >/dev/null 2>&1 && exit 0; " +
+		"[ -x /usr/bin/supervisord ] && [ -f /etc/supervisor/supervisord.conf ] || exit 0; " +
+		"rm -f /tmp/.X11-unix/X*; " +
+		"exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf"
 }
 
 func EnsureDesktopCommand() string {

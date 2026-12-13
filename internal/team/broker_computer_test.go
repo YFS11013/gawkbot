@@ -441,3 +441,94 @@ func TestComputerRuntimeGuardIsOffUnderGoTest(t *testing.T) {
 		t.Fatalf("runtime must be unavailable under tests: %+v", rt)
 	}
 }
+
+func shrinkSupervisorWait(t *testing.T, wait, poll time.Duration) {
+	t.Helper()
+	oldWait, oldPoll := computerSupervisorWait, computerSupervisorPoll
+	computerSupervisorWait, computerSupervisorPoll = wait, poll
+	t.Cleanup(func() { computerSupervisorWait, computerSupervisorPoll = oldWait, oldPoll })
+}
+
+// TestWaitSupervisorPollsUntilReady pins the cold-resume gate: the broker
+// must keep pinging supervisorctl until it answers instead of racing the
+// ensure script into supervisorctl calls against a supervisor that has
+// not even launched yet (the detached job sleeps first).
+func TestWaitSupervisorPollsUntilReady(t *testing.T) {
+	shrinkSupervisorWait(t, 5*time.Second, time.Millisecond)
+	calls := 0
+	run := func(_ context.Context, name string, args []string, _ time.Duration) (string, string, error) {
+		calls++
+		if name != string(computer.RuntimeMsb) {
+			t.Errorf("ping must run against the msb runtime, got %q", name)
+		}
+		if !strings.Contains(strings.Join(args, " "), "supervisorctl status") {
+			t.Errorf("probe args must call supervisorctl status, got %v", args)
+		}
+		if calls < 3 {
+			return "", "", errors.New("supervisor not ready")
+		}
+		return "", "", nil
+	}
+	svc := &computerService{runner: run}
+	if !svc.waitSupervisor(context.Background(), computer.RuntimeMsb, computer.Target{ContainerName: "test-sandbox"}) {
+		t.Fatalf("waitSupervisor must succeed once ping answers (calls=%d)", calls)
+	}
+	if calls != 3 {
+		t.Fatalf("expected exactly 3 ping calls, got %d", calls)
+	}
+}
+
+// TestWaitSupervisorTimeoutIsNotFatal: a supervisor that never answers
+// must degrade to running the ensure anyway (its own waits and the
+// mount-side retry are the safety net), not fail the turn outright.
+func TestWaitSupervisorTimeoutIsNotFatal(t *testing.T) {
+	shrinkSupervisorWait(t, 40*time.Millisecond, 5*time.Millisecond)
+	calls := 0
+	run := func(_ context.Context, _ string, _ []string, _ time.Duration) (string, string, error) {
+		calls++
+		return "", "", errors.New("supervisor not ready")
+	}
+	svc := &computerService{runner: run}
+	started := time.Now()
+	if svc.waitSupervisor(context.Background(), computer.RuntimeMsb, computer.Target{ContainerName: "test-sandbox"}) {
+		t.Fatal("waitSupervisor must report false when ping never answers")
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("waitSupervisor overran its budget: %s", elapsed)
+	}
+	if calls < 2 {
+		t.Fatalf("expected repeated polling before timeout, got %d calls", calls)
+	}
+}
+
+// TestWaitSupervisorAcceptsRunningStatusWithNonzeroExit: supervisorctl
+// status exits non-zero when some program is not RUNNING, but a RUNNING
+// line proves the supervisor itself is answering — that is all the gate
+// needs before the ensure script's reread/update calls.
+func TestWaitSupervisorAcceptsRunningStatusWithNonzeroExit(t *testing.T) {
+	shrinkSupervisorWait(t, 5*time.Second, time.Millisecond)
+	run := func(_ context.Context, _ string, _ []string, _ time.Duration) (string, string, error) {
+		return "cua-driver                       RUNNING   pid 510, uptime 0:00:03\nxvnc                           STARTING\n", "", errors.New("exit status 3")
+	}
+	svc := &computerService{runner: run}
+	if !svc.waitSupervisor(context.Background(), computer.RuntimeMsb, computer.Target{ContainerName: "test-sandbox"}) {
+		t.Fatal("waitSupervisor must accept a RUNNING status line despite non-zero exit")
+	}
+}
+
+func TestWaitSupervisorHonoursContextCancel(t *testing.T) {
+	shrinkSupervisorWait(t, 10*time.Second, time.Hour)
+	run := func(_ context.Context, _ string, _ []string, _ time.Duration) (string, string, error) {
+		return "", "", errors.New("supervisor not ready")
+	}
+	svc := &computerService{runner: run}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	started := time.Now()
+	if svc.waitSupervisor(ctx, computer.RuntimeMsb, computer.Target{ContainerName: "test-sandbox"}) {
+		t.Fatal("waitSupervisor must report false on a cancelled context")
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("waitSupervisor ignored context cancellation: %s", elapsed)
+	}
+}

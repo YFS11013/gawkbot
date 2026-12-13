@@ -9,6 +9,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -43,6 +44,30 @@ func (m *computerMount) Env() map[string]string {
 		return nil
 	}
 	return m.Launch.Env
+}
+
+// waitReadyWithEnsure waits for the desktop, and on a retryable failure
+// re-runs the desktop ensure once and waits again. A cold-resumed sandbox
+// can miss the first ensure window (the detached supervisor launch sleeps
+// before exec'ing supervisord), and waitReady on its own only polls — it
+// never re-triggers the supervisorctl reread that registers the driver.
+// Hard failures (container gone, unmanaged, unsafe security) and a done
+// context are not retried: re-ensuring cannot fix them.
+func (s *computerService) waitReadyWithEnsure(ctx context.Context, slug, turnID string, rt computer.RuntimeStatus, target computer.Target, lease *computer.Lease) (computer.Status, error) {
+	last, err := s.waitReady(ctx, slug, computerReadyWait)
+	if err == nil {
+		return last, nil
+	}
+	if ctx.Err() != nil || rt.Runtime != computer.RuntimeMsb ||
+		last.Container != computer.ContainerRunning || !last.Managed || last.Security == "unsafe" {
+		return last, err
+	}
+	log.Printf("computer: desktop not ready for %s (%v); re-ensuring once", slug, err)
+	s.ensureDesktop(ctx, rt.Runtime, target)
+	if lease != nil {
+		lease.Touch(turnID, time.Now())
+	}
+	return s.waitReady(ctx, slug, computerReadyWait)
 }
 
 // mountForTurn prepares the bot's computer for a turn. It returns nil,
@@ -87,7 +112,7 @@ func (s *computerService) mountForTurn(ctx context.Context, slug, turnID, taskID
 			return nil, err
 		}
 		s.setState(slug, "starting", "")
-		if _, err := s.waitReady(ctx, slug, computerReadyWait); err != nil {
+		if _, err := s.waitReadyWithEnsure(ctx, slug, turnID, rt, target, lease); err != nil {
 			lease.Release(turnID)
 			s.setState(slug, "error", err.Error())
 			return nil, err
@@ -99,8 +124,11 @@ func (s *computerService) mountForTurn(ctx context.Context, slug, turnID, taskID
 		// minutes and failing the turn.
 		if rt.Runtime == computer.RuntimeMsb {
 			s.ensureDesktop(ctx, rt.Runtime, target)
+			// The ensure can take minutes on a cold sandbox; renew the
+			// lease so its TTL cannot expire underneath the mount.
+			lease.Touch(turnID, time.Now())
 		}
-		if _, err := s.waitReady(ctx, slug, computerReadyWait); err != nil {
+		if _, err := s.waitReadyWithEnsure(ctx, slug, turnID, rt, target, lease); err != nil {
 			lease.Release(turnID)
 			s.setState(slug, "error", err.Error())
 			return nil, err

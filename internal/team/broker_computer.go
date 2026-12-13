@@ -112,6 +112,13 @@ var (
 	// still leaves progress behind for the next attempt.
 	computerEnsureTimeout = 4 * time.Minute
 	computerReadyWait     = 120 * time.Second
+	// SupervisorWait bounds the broker-side poll for supervisord to answer
+	// supervisorctl after a detached launch on a cold-resumed sandbox.
+	// The launch job sleeps first (guest init settle), so the ensure script
+	// must not race ahead into supervisorctl calls that silently fail
+	// while the supervisor is not up yet.
+	computerSupervisorWait = 60 * time.Second
+	computerSupervisorPoll = 2 * time.Second
 )
 
 type computerService struct {
@@ -677,8 +684,48 @@ func (s *computerService) ensureDesktop(ctx context.Context, rt computer.Runtime
 		if _, _, err := s.runner(ctx, string(rt), args, computerEnsureTimeout); err != nil {
 			log.Printf("computer: supervisor launch job failed for %s: %v", target.ContainerName, err)
 		}
+		s.waitSupervisor(ctx, rt, target)
 	}
-	_, _ = computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
+	if _, err := computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout); err != nil {
+		log.Printf("computer: desktop ensure failed for %s: %v", target.ContainerName, err)
+	}
+}
+
+// waitSupervisor polls supervisorctl status until the detached supervisor
+// answers or the budget runs out. It only gates the supervisorctl calls
+// inside EnsureDesktopCommand (reread/update/restart need a live
+// supervisor); it does not wait for X or the driver, which the ensure
+// script and waitReady already handle. A timeout is logged and reported
+// false: the caller still runs the ensure, whose own waits and the
+// mount-side retry are the safety net, so a slow cold resume degrades
+// to the old behaviour instead of failing the turn outright.
+//
+// The probe is `status`, not `ping`: the sandbox image's supervisorctl
+// answers "Unknown syntax: ping" (verified live), so a ping probe would
+// poll a command that can never succeed. `status` exits non-zero when
+// any program is not RUNNING, so readiness is "the command answered at
+// all" — exit 0, or a RUNNING program line in the output.
+func (s *computerService) waitSupervisor(ctx context.Context, rt computer.Runtime, target computer.Target) bool {
+	started := time.Now()
+	deadline := started.Add(computerSupervisorWait)
+	args := []string{"exec", "-u", "root", target.ContainerName, "--", "sh", "-lc", "supervisorctl status"}
+	for {
+		stdout, _, err := s.runner(ctx, string(rt), args, 10*time.Second)
+		if err == nil || strings.Contains(stdout, "RUNNING") {
+			log.Printf("computer: supervisor ready for %s after %s", target.ContainerName, time.Since(started).Round(time.Second))
+			return true
+		}
+		if time.Now().After(deadline) {
+			log.Printf("computer: supervisor not ready for %s within %s; proceeding to desktop ensure", target.ContainerName, computerSupervisorWait)
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			log.Printf("computer: supervisor wait cancelled for %s: %v", target.ContainerName, ctx.Err())
+			return false
+		case <-time.After(computerSupervisorPoll):
+		}
+	}
 }
 
 func (s *computerService) provision(ctx context.Context, slug string) error {

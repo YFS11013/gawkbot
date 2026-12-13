@@ -57,4 +57,11 @@ func TestSupervisorLaunchCommand(t *testing.T) {
 	if strings.Contains(script, "sudo") {
 		t.Fatalf("launch must run directly as root, not via sudo (PAM teardown kills it):\n%s", script)
 	}
+	// A multi-line detached job is truncated at the first newline by the
+	// msb job submission path (verified live via `msb jobs`: only the
+	// first line reaches the guest), so supervisord would never exec
+	// while the submission still reports success.
+	if strings.Contains(script, "\n") {
+		t.Fatalf("launch command must be a single line (detached jobs truncate at newline):\n%s", script)
+	}
 }
