@@ -149,7 +149,7 @@ bot 回合调用 `computer_*` 工具操作沙箱桌面(`POST /computer/cos/scree
   Aliyun 镜像同路径 ~3.7MB/s;pinned SHA256 保证任一来源的完整性。下载段先
   Aliyun 后官方,`curl -C -` 续传(半成品跨镜像、跨 ensure 轮次保留,仅完整但
   校验失败才删),`--speed-time/--speed-limit` 让停滞的源快速熔断,不再让脚本
-  死在下载一步、连 venv 垫底安装都执行不到。
+  死在下载一步、连 venv 垫底安装都执行不到。清华源同路径实测 404(2026-12-13),已排除。
 - **冷恢复现状**(2026-12-13,提交 `ecd9425`+`0f0385f`):detached 单行 launch 拉
   supervisord → `waitSupervisor` 以 status 探针等 ≤60s → ensure(单行) →
   `waitReadyWithEnsure` 可重试失败再 ensure 一次并续租;双办公室各 3 冷周期验证通过。
@@ -184,6 +184,8 @@ $tok = (Get-Content "$env:TEMP\wuphf-broker-token-7910" -Raw).Trim()
   挂载目录 → `python3 -m zipfile -e` 解压 → `install -D -m 0755` 到 `CuaExecutable`;
   daemon 交 supervisor:`[program:cua-driver]` 追加进主 `supervisord.conf` 后
   `supervisorctl reread && supervisorctl update`(该镜像无 include,conf.d 无效)。
+  下载优先走 Aliyun 同路径镜像(`https://mirrors.aliyun.com/pypi/packages/...`,
+  与官方同一文件、同一 SHA256),`curl -C -` 续传;官方源约 408KB/s 仅作兜底。
 - detached 任务实际收到了什么:`msb jobs <name> -a --format json`
   (看 command 数组与 state;`lost` = 沙箱重启时在飞的任务)。
 - supervisor 就绪探针:`supervisorctl status`(该镜像无 `ping` 子命令;

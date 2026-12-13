@@ -119,7 +119,8 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   `runtime=msb daemon_up=true image=true`;cos 沙箱
   `gawkbot-computer-f7a7c1ba068eac0c` 已 provision 到 `state=ready`。
 - **新沙箱首启的 wheel 已全自动**:`EnsureDesktopCommand` 发现二进制缺失或版本不对时,
-  自行下载钉版 wheel(大小+SHA-256 双校验,断点不续传以免拼坏,失败从头重下),
+  自行下载钉版 wheel(大小+SHA-256 双校验,Aliyun 镜像优先+官方兜底、真断点续传——
+  2026-12-13 修,见下「冷恢复竞态根治」节),
   用 `mktemp` 私有目录解压(zipfile 不保留执行位,按普通文件判断后 install),
   `pkill` 旧 daemon 让 supervisor 以新二进制重启。ensure 用 4 分钟预算
   (`computerEnsureTimeout`),且回合挂载时容器在跑但桌面未就绪也会先 ensure。
