@@ -170,7 +170,8 @@ broker 自动 provision→`supervisorctl status` 取证)全过,每周期日志
 `supervisor ready after 7-8s`、cua-driver RUNNING;provision 响应偶见
 HTTP 10054 连接重置,不影响结果(轮询状态为准)。
 P0:`tech-radar-weekly` payload 已补「终端取证优先/浏览器限时」段
-(1636→1859 字,PATCH 后读回验证),周一首跑不变。
+(1636→1859 字,PATCH 后读回验证);同日按操作员要求改期至北京时间
+周一 06:00(`schedule_expr=0 22 * * 0`,next_run 2026-12-13T22:00:00Z)。
 
 ACMER-4536 仍未完成的原因(模型层,与沙箱无关):cos 回合死于主模型
 `hy4-flash-free` 上游(`UnknownError: Unexpected server error`;

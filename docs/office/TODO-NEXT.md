@@ -964,6 +964,7 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 ### P0：tech-radar-weekly payload 补纪律（2026-12-12）
 
 - 对隔离办公室（7910）`tech-radar-weekly` 走 `PATCH /scheduler/tech-radar-weekly` 追加「终端取证优先、浏览器核查限时约 20%、预算不足先落证据再收尾」段（payload 1636→1859 字），GET 读回验证在尾部；`next_run` 不变（2026-12-14T09:00:00Z），`enabled=true`。
+- 同日后续：按操作员要求改期至北京时间周一 06:00（网络/模型低峰），`schedule_expr` 改为 `0 22 * * 0`（周日 22:00 UTC），PATCH 后读回 `next_run=2026-12-13T22:00:00Z`。
 
 ### computer 冷恢复根治部署（2026-12-13）
 
