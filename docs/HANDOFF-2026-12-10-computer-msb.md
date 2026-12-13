@@ -189,9 +189,16 @@ cos 的 `status=ok` 回合停在 2026-11-27。2026-12-13 已处置:操作员
 ACMER-4536 done/approved。回滚:恢复 watchdog 备份+用户 env 改回
 hy4-flash-free+按配方重启。
 
-附带观察(本轮未处理):forex-watch 沙箱的 cua-driver 二进制缺失
-(ENOENT `/usr/local/libexec/gawkbot/cua-driver`),其 supervisor 探针
-正常但 driver 起不来,ensure 的 wheel 安装在该沙箱没有落地,需单独查。
+附带观察已处理(2026-12-13,forex-watch 沙箱):driver 二进制缺失的根因
+是当时两处静默哑火——ensure 安装段的 `pkill -f '[c]ua-driver serve'`
+匹配了 ensure shell 自身命令行(含 daemon 启动文本)而自杀身亡,以及
+one-shot exec 同样在首个换行截断多行脚本。修法:`pkill -x cua-driver`
+按进程名匹配、ensure 改单行(`joinShellStatements`)、
+`ensureDesktop` 开始记录 guest ExitCode(此前被 execShellAs 吞掉)。
+双办公室已部署 `0FF7DE38…`(回滚点 `*.bak-20261213-pkillfix`);
+回归:forex 沙箱 binary 降回 0.12.4 后走 broker provision 全路径,
+自动升级 0.20.0 并 ready(driver RUNNING)。教训:新建沙箱走安装分支
+才暴露的路径,cos 这类已装好 pinned 版本的沙箱永远测不到。
 
 ## 相关文件
 

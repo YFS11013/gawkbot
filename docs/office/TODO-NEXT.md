@@ -973,7 +973,7 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 部署：双办公室二进制 SHA256 `714CBB0A8DB1E09BF1ED83F8FA145F9270845D8161F3185A9878C3C2FD44C24E`（隔离 `%TEMP%\wuphf-msb.exe` pid 8524、主 `gawkbot-fix.exe` pid 33068，后者按 watchdog `Restart-Broker` 配方：预写 restart stamp、只停主进程树、env 与 `logs\broker.log/.err.log` 重定向逐项镜像）。回滚点：主 `gawkbot-fix.exe.bak-20261212-coldresume`、隔离 `%TEMP%\wuphf-msb.exe.bak-20261212-coldresume`。
 - 验收：两办公室各 3 冷周期（msb stop→等 12s→自动 provision→ready 且 cua-driver RUNNING，日志 `supervisor ready after 7-8s`）全过；主 `/health` ok（`hy4-flash-free`）、部署当刻 `due_only=0`。
 - ACMER-4536 未完成（模型层，非本次范围）：resume 返回 `changed=false`；操作员消息 `msg-4681` 唤醒后 cos 回合错误为 `UnknownError: Unexpected server error` 与 `APIError: messages[2].reasoning_details: cannot preserve`（频道 msg-4678..4685）。直调判据：`hy4-flash-free` 同样 UnknownError（ref `err_2e54259f`），`iceman-contributor-free` 返回 OK。下一步二选一（操作员拍板）：等主模型恢复后让 follow-up 自动重试（已排期 2026-12-12T17:10:16Z），或改 watchdog 主模型为 iceman 并重启主办公室。
-- 附带发现（未处理）：forex-watch 沙箱 cua-driver 二进制缺失（ENOENT），supervisor 探针正常但 driver 不起，ensure 的 wheel 安装未落地，需单独排障。
+- 附带发现已处理（2026-12-13）：forex-watch 沙箱 cua-driver 二进制缺失（ENOENT）根因是 ensure 安装段 `pkill -f` 匹配自身命令行自杀 + one-shot exec 在首换行截断多行脚本，两处都静默 exit 0。已修（`pkill -x`、ensure 单行、ExitCode 落日志，`TestJoinShellStatements` 钉住拼接规则）并部署 `0FF7DE38…`（回滚点 `*.bak-20261213-pkillfix`）；回归：该沙箱 binary 降回 0.12.4 后 broker provision 全路径自动升级 0.20.0 并 ready，`DRIFT: none`。
 
 ### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
 
