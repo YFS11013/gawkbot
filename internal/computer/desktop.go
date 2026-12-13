@@ -72,17 +72,21 @@ func joinShellStatements(lines []string) string {
 }
 
 func EnsureDesktopCommand() string {
-	dir := CuaSocket[:strings.LastIndex(CuaSocket, "/")]
-	program := strings.Join([]string{
-		`[program:cua-driver]`,
-		`user=cua`,
-		`environment=HOME="/home/cua",DISPLAY="%s",DBUS_SESSION_BUS_ADDRESS="unix:path=` + dir + `/bus",CUA_DRIVER_INSTALL_CHANNEL="python_package",CUA_DRIVER_RS_TELEMETRY_ENABLED="0"`,
-		`command=/bin/bash -c "rm -f ` + CuaSocket + `; exec ` + CuaExecutable + ` serve --socket ` + CuaSocket + ` --permission-mode standard"`,
-		`autostart=true`,
-		`autorestart=true`,
-		`redirect_stderr=true`,
-		`stdout_logfile=/tmp/gawkbot-cua-driver.log`,
-	}, `\n`)
+	return EnsureInstallCommand() + "; " + EnsureDaemonCommand()
+}
+
+// EnsureDesktopParts splits the ensure into the driver-install half and
+// the daemon-register/start half. The broker runs them as two execs:
+// the full single-line script is ~3.9k chars and hits the msb guest
+// command channel's ~4k limit (3598 chars runs, 3953 fails instantly
+// with a host-side path error — verified live 2026-12-13), while each
+// half is ~2k and safely under it. EnsureDesktopCommand remains the
+// joined whole for inspection/tests; no caller sends it in one exec.
+func EnsureDesktopParts() []string {
+	return []string{EnsureInstallCommand(), EnsureDaemonCommand()}
+}
+
+func EnsureInstallCommand() string {
 	return joinShellStatements([]string{
 		// Require the X server process too: a stale socket file alone is not
 		// readiness (it survives across stop/start in /tmp).
@@ -93,7 +97,14 @@ func EnsureDesktopCommand() string {
 		// the probe pins CuaDriverVersion, so a missing OR wrong-version
 		// binary triggers a resumable download of the pinned wheel (SHA-256
 		// verified) instead of copying the stale venv binary. Healthy-path
-		// cost is one --version call. A partial download resumes next round.
+		// cost is one --version call. Download order: Aliyun PyPI mirror
+		// first (measured ~9x the official host's throughput from inside
+		// the sandbox, 2026-12-13), official as fallback; the pinned
+		// size+SHA-256 verify either source. Resume is real: a partial
+		// wheel is kept across mirrors and across ensure rounds (only a
+		// complete-but-corrupt file is deleted), and a stalled source is
+		// abandoned by curl's speed guard instead of eating the whole
+		// ensure budget before the venv fallback can run.
 		`have=$("` + CuaExecutable + `" --version 2>/dev/null)`,
 		`if [ "$have" != "cua-driver ` + CuaDriverVersion + `" ]; then`,
 		`  case $(uname -m) in`,
@@ -101,8 +112,19 @@ func EnsureDesktopCommand() string {
 		`    aarch64|arm64) wu='` + linuxWheels["aarch64"].URL + `'; ws='` + linuxWheels["aarch64"].SHA256 + `'; wz=` + strconv.FormatInt(linuxWheels["aarch64"].Size, 10) + `; wp='/tmp/cwa.whl' ;;`,
 		`    *) wu='' ;;`,
 		`  esac`,
+		`  co='--speed-time 20 --speed-limit 10240 --retry 2'; wm=$(printf %s "$wu" | sed 's|files.pythonhosted.org|mirrors.aliyun.com/pypi|')`,
 		`  ok=''; [ -f "$wp" ] && [ "$(stat -c%s "$wp")" = "$wz" ] && echo "$ws  $wp" | sha256sum -c - >/dev/null 2>&1 && ok=1`,
-		`  if [ -z "$ok" ] && [ -n "$wu" ]; then rm -f "$wp"; curl -fsSL --retry 2 -o "$wp" "$wu" && echo "$ws  $wp" | sha256sum -c - >/dev/null 2>&1 && ok=1; fi`,
+		`  if [ -z "$ok" ] && [ -n "$wu" ]; then`,
+		`    for url in "$wm" "$wu"; do`,
+		`      curl -fsSL -C - $co -o "$wp" "$url" >/dev/null 2>&1 || curl -fsSL $co -o "$wp" "$url" >/dev/null 2>&1 || continue`,
+		// NOTE: never put a redirect inside a double-quoted command
+		// substitution ("$(... 2>/dev/null)") — the one-shot msb exec
+		// host side rejects it with a path error (verified live
+		// 2026-12-13). Assign unquoted first, then compare.
+		`      sz=$(stat -c%s "$wp" 2>/dev/null); if [ "$sz" = "$wz" ] && echo "$ws  $wp" | sha256sum -c - >/dev/null 2>&1; then ok=1; break; fi`,
+		`      [ "$sz" = "$wz" ] && rm -f "$wp"`,
+		`    done`,
+		`  fi`,
 		`  if [ -n "$ok" ]; then`,
 		`    d=$(mktemp -d /tmp/cw.XXXXXX); python3 -m zipfile -e "$wp" "$d"`,
 		`    if [ -f "$d"/cua_driver/bin/cua-driver ]; then`,
@@ -120,6 +142,24 @@ func EnsureDesktopCommand() string {
 		`    src=$(ls /opt/venv/lib/python*/site-packages/cua_driver/bin/cua-driver 2>/dev/null|head -1);[ -n "$src" ]&&sudo -n install -D -m 0755 "$src" ` + CuaExecutable + ` 2>/dev/null;true`,
 		`  fi`,
 		`fi`,
+	})
+}
+
+func EnsureDaemonCommand() string {
+	dir := CuaSocket[:strings.LastIndex(CuaSocket, "/")]
+	program := strings.Join([]string{
+		`[program:cua-driver]`,
+		`user=cua`,
+		`environment=HOME="/home/cua",DISPLAY="%s",DBUS_SESSION_BUS_ADDRESS="unix:path=` + dir + `/bus",CUA_DRIVER_INSTALL_CHANNEL="python_package",CUA_DRIVER_RS_TELEMETRY_ENABLED="0"`,
+		`command=/bin/bash -c "rm -f ` + CuaSocket + `; exec ` + CuaExecutable + ` serve --socket ` + CuaSocket + ` --permission-mode standard"`,
+		`autostart=true`,
+		`autorestart=true`,
+		`redirect_stderr=true`,
+		`stdout_logfile=/tmp/gawkbot-cua-driver.log`,
+	}, `\n`)
+	return joinShellStatements([]string{
+		`display=${DISPLAY:-$(find /tmp/.X11-unix -maxdepth 1 -name "X*" -printf ":%f\n" 2>/dev/null | sed "s/:X/:/" | head -1)}`,
+		"display=${display:-:0}",
 		"if [ -x " + CuaExecutable + " ]; then",
 		"  mkdir -p " + dir,
 		"  if ! " + CuaExecutable + " status --socket " + CuaSocket + " >/dev/null 2>&1; then",

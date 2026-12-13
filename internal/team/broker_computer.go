@@ -686,15 +686,21 @@ func (s *computerService) ensureDesktop(ctx context.Context, rt computer.Runtime
 		}
 		s.waitSupervisor(ctx, rt, target)
 	}
-	// ExecShellTimeout converts a guest non-zero exit into result.ExitCode
-	// with a nil error, so check both: a script that dies mid-install
-	// (e.g. killed by its own pkill) must surface in the broker log.
-	res, err := computer.ExecShellTimeout(ctx, s.runner, rt, target, computer.EnsureDesktopCommand(), computerEnsureTimeout)
-	switch {
-	case err != nil:
-		log.Printf("computer: desktop ensure failed for %s: %v", target.ContainerName, err)
-	case res.ExitCode != 0:
-		log.Printf("computer: desktop ensure exited %d for %s: stdout=%q stderr=%q", res.ExitCode, target.ContainerName, res.Stdout, res.Stderr)
+	// Run the ensure in its two halves (install, then register/start).
+	// ExecShellTimeout converts a guest non-zero exit into
+	// result.ExitCode with a nil error, so check both: a script that
+	// dies mid-install (e.g. killed by its own pkill) must surface in
+	// the broker log. A failed install half still lets the daemon half
+	// run — it can only start whatever binary is present, and the
+	// readiness probe remains the judge.
+	for i, part := range computer.EnsureDesktopParts() {
+		res, err := computer.ExecShellTimeout(ctx, s.runner, rt, target, part, computerEnsureTimeout)
+		switch {
+		case err != nil:
+			log.Printf("computer: desktop ensure part %d failed for %s: %v", i, target.ContainerName, err)
+		case res.ExitCode != 0:
+			log.Printf("computer: desktop ensure part %d exited %d for %s: stdout=%q stderr=%q", i, res.ExitCode, target.ContainerName, res.Stdout, res.Stderr)
+		}
 	}
 }
 
