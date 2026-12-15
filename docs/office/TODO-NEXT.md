@@ -973,6 +973,9 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 备选 3《真实用户“愿意花钱解决的痛点”矿场》要点：搜集员定时扫指定社区（Subreddit、GitHub Issues、IndieHackers、垂直论坛或小红书/知乎特定话题），按 `"is there a tool"`/`"I'd pay for"`/`"frustrated with"`/`"替代方案"` 抓原始吐槽；审稿员对 Wiki《需求归档库》打假——伪需求还是高频刚需、有无成熟免费替代、与既往归档是否同件事合并计数；复利信号是某痛点跨周累计出现（如 8 周 25 次）且现有工具被骂爆。
 - 启动前置（未解决，故仍二期）：取数通道（Reddit/小红书从沙箱多半 403 或要登录态）、评分标尺（高频刚需 vs 情绪宣泄的判定口径）；备选 2（竞品“静默变化”追踪）、备选 4（模型/API 巡检）同样未排期，待操作员挑时再立项。
 - Google Play 源进度（2026-12-15）：取数脚本已自 fund 项目（`C:\Users\ireke\Documents\trae_projects\fund\tools\fetch_google_play_reviews.py`）原样迁入 `tools/fetch_google_play_reviews.py`（基于 `google-play-scraper==1.4.0`，分页续抓、按 `reviewId` 去重、边抓边落盘 `utf-8-sig` CSV，支持 `--sort NEWEST|RATING|HELPFULNESS`、`--max-reviews`、`--page-size`、`--sleep-ms`、`--filter-score-with 1-5`），fund 侧与本机均已实测通过（本机：默认抓 5 条字段完整、`reviewId` 唯一；`--filter-score-with 1 --page-size 2` 抓 2 条评分均为 1，验证 CSV 在 `%TEMP%\gplay-verify-*.csv`，隔离 venv 在 `%TEMP%\gplay-venv-verify`）。通道注意：本机网页版 `play.google.com` curl 两次超时 `000`，但库内接口通道可达，脚本实抓正常；接入形态定为“类目头部应用 1–3 星评论”，可进二期首跑数据源（与 GitHub Issues / HN 并列）。
+- 一期闭环（2026-12-15，操作员选「1+2」收口）：MSBJO-518 搜集 -> skeptic 自动审阅（`team/reviews/MSBJO-518.md`）-> cos 二级审阅 MSBJO-604（`team/reviews/MSBJO-544.md`）全链 done/approved，结论通过（无阻断，3 条提示级）。产物：报告页 `team/research/demand-mine-2026-12-15.md`（附录 A：E01–E43）+ 归档页 v0.1（DM-001..009）。判定：DM-002 手动同步/导出真金（品类级，5 命中）、DM-003 SaaS 迁移真金但拥挤（5），其余 7 条待观察、伪需求 0；DM-001、DM-007 经复核改判待观察。
+- 取证教训：cos 沙箱终端可执行但输出不可回读，来源 A 降级为操作员宿主机辅助采集并如实标注，未编造沙箱证据；`EVIDENCE.txt` 未共享成二级审阅保留项，附录 A 为共享可复核副本。Play 包只有关键词桶计数、无正文，只作交叉。无人值守周 routine 因此暂不建，待回读/文件共享通道解决。
+- 二期定向深挖已派单（2026-12-15）：MSBJO-623 只拆 DM-002 四场景（S1 银行同步、S2 聊天备份、S3 电商上架、S4 日历任务），逐场景给支付信号/替代失败原因/拥挤度/切口判定；证据续编 E44+ 与一期按 URL 去重，归档页 DM-002 下加场景子条目与判定历史。派单时状态 planning，计划关卡待操作员批后执行。
 
 ### computer 冷恢复根治部署（2026-12-13）
 
