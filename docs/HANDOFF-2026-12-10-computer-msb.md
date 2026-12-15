@@ -206,6 +206,9 @@ wheel 下载改 Aliyun 优先+官方兜底(实测 3.7MB/s vs 408KB/s)+`curl -C -
 直接被拒(改为无引号赋值先行),ensure 拆两段 exec 避开 guest 命令 ~4k 上限。
 回归:binary 降回 0.12.4+wheel 截断至 5MB 后 broker provision 全路径自动续传
 补齐、升级 0.20.0 并 ready。细节见 RESEARCH §10 同日新增条目。
+技术雷达 F1 补证已全链收口(2026-12-15):MSBJO-459 与 skeptic 复核
+MSBJO-491 均 done/approved,复核确认 574/41 与带日期快照同轨、原质疑
+不再成立(证据等级 B、未现场复现的保留仍在报告附录中)。
 
 ## 相关文件
 
