@@ -975,6 +975,12 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - ACMER-4536 未完成（模型层，非本次范围）：resume 返回 `changed=false`；操作员消息 `msg-4681` 唤醒后 cos 回合错误为 `UnknownError: Unexpected server error` 与 `APIError: messages[2].reasoning_details: cannot preserve`（频道 msg-4678..4685）。直调判据：`hy4-flash-free` 同样 UnknownError（ref `err_2e54259f`），`iceman-contributor-free` 返回 OK。下一步二选一（操作员拍板）：等主模型恢复后让 follow-up 自动重试（已排期 2026-12-12T17:10:16Z），或改 watchdog 主模型为 iceman 并重启主办公室。
 - 附带发现已处理（2026-12-13）：forex-watch 沙箱 cua-driver 二进制缺失（ENOENT）根因是 ensure 安装段 `pkill -f` 匹配自身命令行自杀 + one-shot exec 在首换行截断多行脚本，两处都静默 exit 0；续查又发现 wheel 下载失败的网络层（官方源慢/从零重下吃光预算）与双引号命令替换内 `2>/dev/null` 触发 host 侧拒绝。已修（`pkill -x`、ensure 单行、Aliyun 优先+真续传+慢速熔断、引号重定向改无引号赋值、ExitCode 落日志）并部署 `CD8D0F7E…`（回滚链 `*.bak-20261213-pkillfix`→`*.bak-20261213-resume`）；回归：该沙箱 binary 降回 0.12.4、wheel 截断 5MB 后 broker provision 全路径自动续传补齐并升级 0.20.0，ready，`DRIFT: none`。
 - 技术雷达复审 F1 已闭环（2026-12-15）：MSBJO-459 补证（报告附录+证据页，暂不更正 574/41、证据等级 B）经批准收口，skeptic 复核 MSBJO-491 同日 done/approved（结论页 `team/reviews/MSBJO-459.md`）：三条验收均通过（标准 2 附保留），F1 原质疑经独立检索确认同轨、不再成立；遗留 1 条一般级（时间线数据点缺来源引用）+5 条提示，无阻断。
+
+### eng 代码任务试点 ACMER-4802（2026-12-15）
+
+- 派单：根治 broker console exec 在 msb 下的多行截断（`ExecShellTimeout` 改 stream 模式）。eng 自建任务+worktree 分支实现并自测通过（commit `9f9ae43`，只改 `exec.go` 与测试），第一回合 731s `status=ok`。
+- 流程卡点：definition 只有 @cos 能写、但 cos 写不进 eng 的 DM 频道（403，Bot 间 DM 仅两成员可写），计划批准同样被拦。处理：操作员用 decision 接口代批 plan（recorded），eng 复核后成功 `submit_for_review`；自动审阅任务未生成（缺 verification definition），改由操作员做独立审阅（读全 diff + worktree 独立复跑验证命令全绿，`gofmt` 差异仅既存行），审阅结论发任务评论后人工批准，任务 done/approved，分支已快进合并回 `office-fixes`（合并后定向测试复跑全绿）。
+- 教训：成员 DM 频道隔离使 lead 无法替成员补 definition/批计划——代码任务应建在 lead 可写的频道（如 cos__human 或 general），或派单时把 definition 字段一次给定。eng 的 shell 白名单不含 `gofmt`（手写对齐可过，但已提交的 `microsandbox_test.go` 既存一处 gofmt 差异非本次引入）。
 - 隔离办公室 skeptic 已开沙箱（2026-12-15）：成员 `computer=sandbox` 后 provision 新建 `gawkbot-computer-c09411475daad05b`，11s 到 ready（Aliyun 镜像下载 wheel、装 0.20.0、daemon RUNNING、截图冒烟通过，skeptic 回合自述 1280×900 XFCE 空桌面）。下期雷达复审标准 2 可由 skeptic 在自己沙箱里重跑命令独立核对，不再只能做公开抽查。
 
 ### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
