@@ -108,6 +108,29 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   建议列语气自然、只作建议(如"可以翻翻……借鉴一下""值得花时间读……")。
 - 范例页:`team/research/tech-radar-2026-12-11.md`(agy-fast & PiBot)。
 
+## 夜班备选题目与取舍(2026-12-11 提出,2026-12-15 补记)
+
+12-11 在 opencode 会话里为夜班列了 **4 个备选**(不是 3 个,此前口头误记为 3):
+来源 opencode session `ses_da78bdee9ffezP9pWQbKfIyaCy`(2026-12-11 09:04)。
+当时结论:**今晚先跑备选 1,备选 3 放二期**;2、4 未排期。
+
+1. **技术雷达 / 开源验真类** ——《AI Agent / 开发者工具"防踩坑"验真周报》
+   (已落地,见上「夜班 v1 实跑」节)。
+2. **产品 / 商业情报类** ——《目标竞品 / 核心依赖方的"静默变化"追踪》
+   (定价页、Changelog、招聘 JD、条款的快照 Diff;未落地)。
+3. **需求挖掘 / 副业与产品灵感类** ——《真实用户"愿意花钱解决的痛点"矿场》
+   (扫 Subreddit/GitHub Issues/IndieHackers 等按
+   `"is there a tool"`/`"I'd pay for"`/`"frustrated with"`/`"替代方案"`
+   抓吐槽,双 bot 对《需求归档库》去伪存真、合并计数;**二期,未落地**。
+   前置卡点:取数通道(Reddit/小红书多半 403 或需登录态)、评分标尺)。
+   Google Play 评论源:取数脚本已于 2026-12-15 自 fund 项目迁入
+   `tools/fetch_google_play_reviews.py`(google-play-scraper==1.4.0,
+   fund 侧与本机均实测通过:分页抓 5 条、字段完整、去重正常,
+   1 星过滤 2 条评分均为 1)。注意本机网页版 `play.google.com`
+   curl 超时不可达,但库内接口通道可达,可作低星差评源接入。
+4. **模型与 API 实测类** ——《常用大模型 / API 暗改与性价比巡检》
+   (固定微基准夜间跑各家 API,比历史基线;未落地)。
+
 ## 主办公室已启用 msb(2026-12-11)
 
 - 部署:`gawkbot-fix.exe` 已替换为当前 HEAD 构建(旧二进制为 2026-11-27,无 msb 后端;

@@ -967,6 +967,13 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 同日后续：按操作员要求改期至北京时间周一 06:00（网络/模型低峰），`schedule_expr` 改为 `0 22 * * 0`（周日 22:00 UTC），PATCH 后读回 `next_run=2026-12-13T22:00:00Z`。
 - 同日再补关卡节奏：清晨无人应答时任务停在待批、不反复重试刷屏，操作员醒后集中批（payload 1859→1934 字，读回验证；排期不变）。
 
+### 夜班备选二期：需求矿场等未落地题目（2026-12-15 补记）
+
+- 背景：2026-12-11 在 opencode 会话 `ses_da78bdee9ffezP9pWQbKfIyaCy`「项目整体评价与发展前景探讨」给夜班列了 4 个备选题目（此前口头误记为 3 个）；当时定「今晚先跑 1，3 放二期」。备选 1（技术雷达）已落地并成周跑，2、3、4 一直只在会话里、未进任何沉淀文档，本次补记（HANDOFF 同名节有全表）。
+- 备选 3《真实用户“愿意花钱解决的痛点”矿场》要点：搜集员定时扫指定社区（Subreddit、GitHub Issues、IndieHackers、垂直论坛或小红书/知乎特定话题），按 `"is there a tool"`/`"I'd pay for"`/`"frustrated with"`/`"替代方案"` 抓原始吐槽；审稿员对 Wiki《需求归档库》打假——伪需求还是高频刚需、有无成熟免费替代、与既往归档是否同件事合并计数；复利信号是某痛点跨周累计出现（如 8 周 25 次）且现有工具被骂爆。
+- 启动前置（未解决，故仍二期）：取数通道（Reddit/小红书从沙箱多半 403 或要登录态）、评分标尺（高频刚需 vs 情绪宣泄的判定口径）；备选 2（竞品“静默变化”追踪）、备选 4（模型/API 巡检）同样未排期，待操作员挑时再立项。
+- Google Play 源进度（2026-12-15）：取数脚本已自 fund 项目（`C:\Users\ireke\Documents\trae_projects\fund\tools\fetch_google_play_reviews.py`）原样迁入 `tools/fetch_google_play_reviews.py`（基于 `google-play-scraper==1.4.0`，分页续抓、按 `reviewId` 去重、边抓边落盘 `utf-8-sig` CSV，支持 `--sort NEWEST|RATING|HELPFULNESS`、`--max-reviews`、`--page-size`、`--sleep-ms`、`--filter-score-with 1-5`），fund 侧与本机均已实测通过（本机：默认抓 5 条字段完整、`reviewId` 唯一；`--filter-score-with 1 --page-size 2` 抓 2 条评分均为 1，验证 CSV 在 `%TEMP%\gplay-verify-*.csv`，隔离 venv 在 `%TEMP%\gplay-venv-verify`）。通道注意：本机网页版 `play.google.com` curl 两次超时 `000`，但库内接口通道可达，脚本实抓正常；接入形态定为“类目头部应用 1–3 星评论”，可进二期首跑数据源（与 GitHub Issues / HN 并列）。
+
 ### computer 冷恢复根治部署（2026-12-13）
 
 - 根因（`msb jobs` 实证）：detached 多行启动脚本被截断在换行后、镜像 supervisorctl 无 `ping` 子命令、挂载只 ensure 一次。修复：单行启动命令 + `supervisorctl status` 探针（60s 预算、超时不失败）+ `waitReadyWithEnsure` 重试一次并续租；单测 `TestWaitSupervisor*` 四条 + `go vet` 通过。
