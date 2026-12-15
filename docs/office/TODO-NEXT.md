@@ -975,6 +975,7 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - ACMER-4536 未完成（模型层，非本次范围）：resume 返回 `changed=false`；操作员消息 `msg-4681` 唤醒后 cos 回合错误为 `UnknownError: Unexpected server error` 与 `APIError: messages[2].reasoning_details: cannot preserve`（频道 msg-4678..4685）。直调判据：`hy4-flash-free` 同样 UnknownError（ref `err_2e54259f`），`iceman-contributor-free` 返回 OK。下一步二选一（操作员拍板）：等主模型恢复后让 follow-up 自动重试（已排期 2026-12-12T17:10:16Z），或改 watchdog 主模型为 iceman 并重启主办公室。
 - 附带发现已处理（2026-12-13）：forex-watch 沙箱 cua-driver 二进制缺失（ENOENT）根因是 ensure 安装段 `pkill -f` 匹配自身命令行自杀 + one-shot exec 在首换行截断多行脚本，两处都静默 exit 0；续查又发现 wheel 下载失败的网络层（官方源慢/从零重下吃光预算）与双引号命令替换内 `2>/dev/null` 触发 host 侧拒绝。已修（`pkill -x`、ensure 单行、Aliyun 优先+真续传+慢速熔断、引号重定向改无引号赋值、ExitCode 落日志）并部署 `CD8D0F7E…`（回滚链 `*.bak-20261213-pkillfix`→`*.bak-20261213-resume`）；回归：该沙箱 binary 降回 0.12.4、wheel 截断 5MB 后 broker provision 全路径自动续传补齐并升级 0.20.0，ready，`DRIFT: none`。
 - 技术雷达复审 F1 已闭环（2026-12-15）：MSBJO-459 补证（报告附录+证据页，暂不更正 574/41、证据等级 B）经批准收口，skeptic 复核 MSBJO-491 同日 done/approved（结论页 `team/reviews/MSBJO-459.md`）：三条验收均通过（标准 2 附保留），F1 原质疑经独立检索确认同轨、不再成立；遗留 1 条一般级（时间线数据点缺来源引用）+5 条提示，无阻断。
+- 隔离办公室 skeptic 已开沙箱（2026-12-15）：成员 `computer=sandbox` 后 provision 新建 `gawkbot-computer-c09411475daad05b`，11s 到 ready（Aliyun 镜像下载 wheel、装 0.20.0、daemon RUNNING、截图冒烟通过，skeptic 回合自述 1280×900 XFCE 空桌面）。下期雷达复审标准 2 可由 skeptic 在自己沙箱里重跑命令独立核对，不再只能做公开抽查。
 
 ### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
 
