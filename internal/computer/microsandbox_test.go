@@ -193,7 +193,57 @@ func TestExecShellUsesMsbGrammar(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(got, " ")
-	if !strings.Contains(joined, "msb exec -u cua") || !strings.Contains(joined, target.ContainerName+" -- sh -lc echo hi") {
+	if !strings.Contains(joined, "msb exec ") || !strings.Contains(joined, target.ContainerName+" -- sh -lc echo hi") {
 		t.Fatalf("ExecShell msb argv = %s", joined)
+	}
+}
+
+// TestExecShellMsbStreamsMultiLine pins the console fix: the one-shot msb exec
+// truncates a multi-line script at the first newline and still exits 0, so the
+// msb path must run in stream mode with stdin detached and no PTY.
+func TestExecShellMsbStreamsMultiLine(t *testing.T) {
+	var got []string
+	run := func(ctx context.Context, name string, args []string, timeout time.Duration) (string, string, error) {
+		got = append([]string{name}, args...)
+		return "first\nsecond\n", "", nil
+	}
+	target := TargetFor("cos", `C:\tmp\computers`)
+	if _, err := ExecShell(context.Background(), run, RuntimeMsb, target, "echo first\necho second"); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(got, " ")
+	for _, want := range []string{"--stream", "--no-tty", "--no-stdin"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("msb exec argv missing %s: %s", want, joined)
+		}
+	}
+	if !strings.Contains(joined, target.ContainerName+" -- sh -lc ") {
+		t.Errorf("msb exec argv lost the -- separator: %s", joined)
+	}
+}
+
+// TestExecShellContainerArgsUnchanged pins that non-msb runtimes keep the
+// original argv: no stream flags, no -q, no -- separator.
+func TestExecShellContainerArgsUnchanged(t *testing.T) {
+	for _, rt := range []Runtime{RuntimeDocker, RuntimeContainer, RuntimePodman} {
+		t.Run(string(rt), func(t *testing.T) {
+			var got []string
+			run := func(ctx context.Context, name string, args []string, timeout time.Duration) (string, string, error) {
+				got = append([]string{name}, args...)
+				return "ok", "", nil
+			}
+			target := TargetFor("cos", `C:\tmp\computers`)
+			if _, err := ExecShell(context.Background(), run, rt, target, "echo hi"); err != nil {
+				t.Fatal(err)
+			}
+			joined := strings.Join(got, " ")
+			if strings.Contains(joined, "--stream") || strings.Contains(joined, "--no-tty") || strings.Contains(joined, "--no-stdin") || strings.Contains(joined, " -q ") {
+				t.Errorf("%s exec argv gained msb stream flags: %s", rt, joined)
+			}
+			want := "exec -u cua -e HOME=/home/cua -e DISPLAY=" + Display + " -w " + WorkspaceGuest + " " + target.ContainerName + " sh -lc echo hi"
+			if !strings.Contains(joined, want) {
+				t.Errorf("%s exec argv = %s, want %s", rt, joined, want)
+			}
+		})
 	}
 }

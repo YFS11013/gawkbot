@@ -42,7 +42,20 @@ func execShellAs(ctx context.Context, run Runner, rt Runtime, target Target, com
 	if len(command) > MaxCommandLength {
 		return ExecResult{}, fmt.Errorf("command is too long (maximum %d characters)", MaxCommandLength)
 	}
-	args := []string{"exec", "-u", user, "-e", "HOME=/home/cua", "-e", "DISPLAY=" + Display, "-w", WorkspaceGuest, target.ContainerName}
+	args := []string{"exec"}
+	if rt == RuntimeMsb {
+		// msb's one-shot exec truncates a multi-line `sh -lc` script at the
+		// first newline and still exits 0 (see RESEARCH-2026-12-09-msb-sandbox
+		// §10), so the console path runs in stream mode like the interactive
+		// MCP bridge (status.go CuaExecArgs). --stream is what executes the
+		// whole script; --no-stdin detaches stdin, which stream mode would
+		// otherwise relay (the Runner gives the child no stdin at all);
+		// --no-tty keeps PTY echo/CRLF translation out of the captured output;
+		// -q keeps msb's own progress noise out of the stderr we show in the
+		// panel. The command's own stdout/stderr are unaffected.
+		args = append(args, "-q", "--stream", "--no-tty", "--no-stdin")
+	}
+	args = append(args, "-u", user, "-e", "HOME=/home/cua", "-e", "DISPLAY="+Display, "-w", WorkspaceGuest, target.ContainerName)
 	if rt == RuntimeMsb {
 		args = append(args, "--")
 	}
