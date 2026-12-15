@@ -20,7 +20,7 @@ import (
 // server. It pipes stdio into `docker exec -i … cua-driver mcp` inside the
 // bot's container and defines almost nothing itself: bytes in, bytes out.
 //
-// Two exceptions, both on the near side because Cua Driver has no notion of
+// Three exceptions, both on the near side because Cua Driver has no notion of
 // a person holding the wheel:
 //
 //  1. The who-is-driving gate. While the person holds control in the app, a
@@ -29,6 +29,11 @@ import (
 //  2. One extra tool, computer_request_help, which lets the bot ask for
 //     hands (a login, a CAPTCHA, a judgment call) and wait until the person
 //     hands control back.
+//  3. One extra tool, computer_exec, which runs a shell command host-side
+//     (msb/docker exec) and returns its output as text. The GUI tools give
+//     the bot no way to read terminal output back (terminal text is not in
+//     the accessibility tree), so without this a bot cannot collect command
+//     evidence unattended. Mirrors the cloud proxy's computer_exec.
 //
 // Frames are handled one line at a time in order: MCP's stdio transport is
 // one JSON-RPC frame per line, so line boundaries are the only safe place
@@ -39,6 +44,10 @@ const ControlRefusal = "The person is driving this computer right now. Your clic
 
 // HelpToolName is the tool the bridge adds to the driver's list.
 const HelpToolName = "computer_request_help"
+
+// ExecToolName is the second tool the bridge adds: shell exec with text
+// readback, for command evidence the GUI cannot return.
+const ExecToolName = "computer_exec"
 
 // HelpWaitTimeout bounds how long a help request waits for the person.
 var HelpWaitTimeout = 10 * time.Minute
@@ -151,9 +160,12 @@ type BridgeConfig struct {
 	Command string
 	Args    []string
 	Gate    *GateClient
-	Stdin   io.Reader
-	Stdout  io.Writer
-	Stderr  io.Writer
+	// Exec, when set, backs the computer_exec tool. Nil means the tool is
+	// not advertised.
+	Exec   func(ctx context.Context, command string) (ExecResult, error)
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
 }
 
 // RunBridge spawns the far end and pumps frames until the bot closes
@@ -184,7 +196,7 @@ func RunBridge(ctx context.Context, cfg BridgeConfig) error {
 	}
 	interceptor := &gateInterceptor{gate: cfg.Gate, forward: func(line string) {
 		_, _ = io.WriteString(childIn, line+"\n")
-	}, emit: emit, listIDs: map[string]bool{}}
+	}, emit: emit, listIDs: map[string]bool{}, exec: cfg.Exec}
 
 	// Child stdout → bot, at line granularity, so an injected refusal
 	// never lands inside a half-written frame.
@@ -235,6 +247,7 @@ type gateInterceptor struct {
 	gate    *GateClient
 	forward func(line string)
 	emit    func(line string)
+	exec    func(ctx context.Context, command string) (ExecResult, error)
 
 	mu      sync.Mutex
 	listIDs map[string]bool
@@ -268,6 +281,11 @@ func (g *gateInterceptor) fromBot(ctx context.Context, line string) {
 			g.emit(rpcResult(frame.ID, ControlRefusal, true))
 			return
 		}
+		if params.Name == ExecToolName && g.exec != nil {
+			text, isErr := g.handleExec(ctx, params.Arguments)
+			g.emit(rpcResult(frame.ID, text, isErr))
+			return
+		}
 		g.forward(line)
 	default:
 		g.forward(line)
@@ -298,6 +316,9 @@ func (g *gateInterceptor) fromChild(line string) {
 	var tools []json.RawMessage
 	_ = json.Unmarshal(result["tools"], &tools)
 	tools = append(tools, json.RawMessage(helpToolDefinition()))
+	if g.exec != nil {
+		tools = append(tools, json.RawMessage(execToolDefinition()))
+	}
 	toolsJSON, _ := json.Marshal(tools)
 	result["tools"] = toolsJSON
 	resultJSON, _ := json.Marshal(result)
@@ -355,6 +376,49 @@ func rpcResult(id json.RawMessage, text string, isError bool) string {
 			"isError": isError,
 		},
 	})
+	return string(out)
+}
+
+// handleExec runs one computer_exec call and formats its result the same
+// way the cloud proxy does: an "exit N" line, stdout, then stderr if any.
+// ExecResult already tails stdout/stderr at the source.
+func (g *gateInterceptor) handleExec(ctx context.Context, args map[string]any) (string, bool) {
+	command, _ := args["command"].(string)
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return "computer_exec needs a command", true
+	}
+	if len(command) > MaxCommandLength {
+		return fmt.Sprintf("command is too long (maximum %d characters)", MaxCommandLength), true
+	}
+	res, err := g.exec(ctx, command)
+	if err != nil {
+		text := "command failed: " + err.Error()
+		if strings.TrimSpace(res.Stdout) != "" {
+			text += "\n" + res.Stdout
+		}
+		return text, true
+	}
+	text := fmt.Sprintf("exit %d\n%s", res.ExitCode, res.Stdout)
+	if strings.TrimSpace(res.Stderr) != "" {
+		text += "\n[stderr]\n" + res.Stderr
+	}
+	return text, res.ExitCode != 0
+}
+
+func execToolDefinition() string {
+	def := map[string]any{
+		"name":        ExecToolName,
+		"description": "Run a shell command on the computer and return its output. The disk persists; /home is yours. Prefer this over typing into a terminal window when you need the output back: terminal text cannot be read through the GUI. Output is truncated to the last 4000 characters; page through files with head/tail/sed for longer output.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"command": map[string]any{"type": "string", "description": "a shell command run on the computer as the desktop user"},
+			},
+			"required": []string{"command"},
+		},
+	}
+	out, _ := json.Marshal(def)
 	return string(out)
 }
 

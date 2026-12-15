@@ -40,9 +40,15 @@ func runComputerMCP(args []string) int {
 		Command: rt,
 		Args:    computer.CuaExecArgs(computer.Runtime(rt), []string{"mcp", "--socket", socket}, container, true),
 		Gate:    gate,
-		Stdin:   os.Stdin,
-		Stdout:  os.Stdout,
-		Stderr:  os.Stderr,
+		// computer_exec runs host-side through the same exec path the
+		// broker console uses (stream mode on msb), so multi-line
+		// commands execute whole and their output returns as text.
+		Exec: func(ctx context.Context, command string) (computer.ExecResult, error) {
+			return computer.ExecShellTimeout(ctx, computer.ExecRunner, computer.Runtime(rt), computer.Target{ContainerName: container}, command, computer.ExecTimeout)
+		},
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "computer bridge ended: %v\n", err)

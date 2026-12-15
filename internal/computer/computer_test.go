@@ -552,6 +552,81 @@ func TestGateInterceptorRefusesWhileHeldAndAddsHelpTool(t *testing.T) {
 	}
 }
 
+func TestGateInterceptorExecTool(t *testing.T) {
+	held := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Snapshot{Held: held})
+	}))
+	defer srv.Close()
+	var forwarded, emitted []string
+	var gotCommands []string
+	g := &gateInterceptor{
+		gate:    &GateClient{URL: srv.URL, Token: "tok"},
+		forward: func(l string) { forwarded = append(forwarded, l) },
+		emit:    func(l string) { emitted = append(emitted, l) },
+		listIDs: map[string]bool{},
+		exec: func(ctx context.Context, command string) (ExecResult, error) {
+			gotCommands = append(gotCommands, command)
+			return ExecResult{ExitCode: 0, Stdout: "evidence-line\n"}, nil
+		},
+	}
+	ctx := context.Background()
+
+	// tools/list must advertise computer_exec next to the help tool.
+	g.fromBot(ctx, `{"jsonrpc":"2.0","id":4,"method":"tools/list"}`)
+	g.fromChild(`{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"click"}]}}`)
+	if last := emitted[len(emitted)-1]; !strings.Contains(last, ExecToolName) || !strings.Contains(last, HelpToolName) {
+		t.Fatalf("tools/list must gain the exec tool: %s", last)
+	}
+
+	// A computer_exec call runs host-side and never reaches the driver.
+	fwdBefore := len(forwarded)
+	g.fromBot(ctx, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"computer_exec","arguments":{"command":"cat ~/workspace/EVIDENCE.txt"}}}`)
+	if len(gotCommands) != 1 || gotCommands[0] != "cat ~/workspace/EVIDENCE.txt" {
+		t.Fatalf("exec must run the bot's command, got %v", gotCommands)
+	}
+	if len(forwarded) != fwdBefore {
+		t.Fatalf("computer_exec must not be forwarded to the driver: %v", forwarded)
+	}
+	if last := emitted[len(emitted)-1]; !strings.Contains(last, "exit 0") || !strings.Contains(last, "evidence-line") || strings.Contains(last, `"isError":true`) {
+		t.Fatalf("exec result must carry exit line and stdout: %s", last)
+	}
+
+	// Missing command is an error result, not a run.
+	g.fromBot(ctx, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"computer_exec","arguments":{}}}`)
+	if last := emitted[len(emitted)-1]; !strings.Contains(last, "needs a command") || !strings.Contains(last, `"isError":true`) {
+		t.Fatalf("empty command must be an error result: %s", last)
+	}
+	if len(gotCommands) != 1 {
+		t.Fatalf("empty command must not run exec: %v", gotCommands)
+	}
+
+	// While the person drives, exec is refused like clicks/keystrokes.
+	held = true
+	g.fromBot(ctx, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"computer_exec","arguments":{"command":"id"}}}`)
+	if last := emitted[len(emitted)-1]; !strings.Contains(last, `"isError":true`) || !strings.Contains(last, "person is driving") {
+		t.Fatalf("held exec must be refused: %s", last)
+	}
+	if len(gotCommands) != 1 {
+		t.Fatalf("held exec must not run: %v", gotCommands)
+	}
+}
+
+func TestGateInterceptorWithoutExecOmitsExecTool(t *testing.T) {
+	var emitted []string
+	g := &gateInterceptor{
+		forward: func(l string) {},
+		emit:    func(l string) { emitted = append(emitted, l) },
+		listIDs: map[string]bool{},
+	}
+	ctx := context.Background()
+	g.fromBot(ctx, `{"jsonrpc":"2.0","id":4,"method":"tools/list"}`)
+	g.fromChild(`{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"click"}]}}`)
+	if last := emitted[len(emitted)-1]; strings.Contains(last, ExecToolName) {
+		t.Fatalf("exec tool must not be advertised when no exec backend is wired: %s", last)
+	}
+}
+
 func TestValidBridgeArgs(t *testing.T) {
 	if err := ValidBridgeArgs("docker", "gawkbot-computer-abc", CuaSocket); err != nil {
 		t.Fatal(err)
