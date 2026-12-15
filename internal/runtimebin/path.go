@@ -30,6 +30,17 @@ func LookPath(name string) (string, error) {
 		return "", fmt.Errorf("empty executable name")
 	}
 	if path, err := lookPathFn(name); err == nil {
+		// On Windows, PATH-first resolution can land on an npm .cmd shim
+		// that sits in an earlier PATH entry than the real binary (e.g.
+		// msb.cmd in the npm prefix shadowing microsandbox's msb.exe).
+		// Running a .cmd goes through cmd.exe, which mangles arguments
+		// containing newlines — multi-line shell scripts passed to
+		// `sh -lc` arrive truncated at the first newline while still
+		// exiting 0 (verified live 2026-12-13). Prefer a real .exe
+		// anywhere on PATH over a .cmd/.bat shim.
+		if exe := preferRealExe(path, name); exe != "" {
+			return exe, nil
+		}
 		return path, nil
 	}
 	if filepath.Base(name) != name {
@@ -44,6 +55,31 @@ func LookPath(name string) (string, error) {
 		}
 	}
 	return "", exec.ErrNotFound
+}
+
+// preferRealExe returns a .exe for name found on PATH when the resolved
+// path is a .cmd/.bat shim, or "" when no .exe exists (caller keeps the
+// shim). Purely a resolution preference: the shim still works for
+// ordinary single-line invocations.
+func preferRealExe(resolved, name string) string {
+	ext := strings.ToLower(filepath.Ext(resolved))
+	if ext != ".cmd" && ext != ".bat" {
+		return ""
+	}
+	base := name
+	if e := filepath.Ext(base); e != "" {
+		base = strings.TrimSuffix(base, e)
+	}
+	for _, dir := range filepath.SplitList(getenvFn("PATH")) {
+		if strings.TrimSpace(dir) == "" {
+			continue
+		}
+		candidate := filepath.Join(dir, base+".exe")
+		if info, err := statFn(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	return ""
 }
 
 func fallbackDirs() []string {
