@@ -172,6 +172,30 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   F4 两页 commit SHA 在干净上下文不可核验,均在
   `team/reviews/MSBJO-678.md`。
 
+## computer_exec 回读通道部署(2026-12-15)
+
+- 根因:本地 msb 桥(`internal/computer/bridge.go`)只有 GUI 工具,
+  终端文本不在无障碍树里,bot 读不回命令输出(需求矿场一期/二期
+  被迫人工辅助采集);云端代理早有 `computer_exec`,本地桥缺位。
+- 修复(a19b3fd):桥在 tools/list 注入 `computer_exec`、tools/call
+  时本机侧走 `ExecShellTimeout`(msb stream 模式)执行并以文本回读;
+  主人持有桌面时与其它工具一样拒绝;无后端时不广告该工具。
+  输出沿用 ExecResult 截断(stdout 尾 4000、stderr 尾 2000,命令
+  上限 4000 字符),长证据用 head/tail/sed 分页读。
+- 双部署:新二进制 SHA256 `EA0F5C4A…`(回滚点主
+  `gawkbot-fix.exe.bak-20261215-execbridge`、隔离
+  `%TEMP%\wuphf-msb.exe.bak-20261215-execbridge`,旧哈希
+  `C43BC337…`)。主办公室按 watchdog Restart-Broker env 配方
+  (预写 restart stamp、只停 7892 进程树、logs 重定向同前)重启;
+  隔离办公室按手动启动配方重启。两端 /health OK、模型不变、
+  msb runtime 探测正常,cos 沙箱冷启 ready。
+- 冒烟通过:cos 用 computer_exec 跑
+  `echo EXEC-READBACK-OK && date -u +%FT%TZ && hostname`,
+  逐字回读 `exit 0 / EXEC-READBACK-OK / 2026-12-15T14:23:08Z /
+  gawkbot-computer-61f5a9fec615e5cd`(iso 频道 msg-731)。
+  无人值守 routine 的最后一块短板(证据回读)已补齐,后续跑批
+  优先用 computer_exec 取证,GUI 终端仅兜底。
+
 ## 主办公室已启用 msb(2026-12-11)
 
 - 部署:`gawkbot-fix.exe` 已替换为当前 HEAD 构建(旧二进制为 2026-11-27,无 msb 后端;

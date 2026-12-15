@@ -996,6 +996,13 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 部署（2026-12-15）：stream 修复先以 `9F044F61…` 双部署；部署后冒烟发现面板多行 exec 仍截断，续查根因为 `runtimebin.LookPath` 在 PATH 顺序下解析到 npm 的 `msb.cmd` shim、经 cmd.exe 传参吞换行，已修为优先真 `.exe` 并再次双部署 `C43BC337…`（含两项修复，回滚点 `*.bak-20261215-streamfix`）；复跑冒烟：多行脚本三行全出、引号重定向写法正常，`DRIFT: none`。
 - 隔离办公室 skeptic 已开沙箱（2026-12-15）：成员 `computer=sandbox` 后 provision 新建 `gawkbot-computer-c09411475daad05b`，11s 到 ready（Aliyun 镜像下载 wheel、装 0.20.0、daemon RUNNING、截图冒烟通过，skeptic 回合自述 1280×900 XFCE 空桌面）。下期雷达复审标准 2 可由 skeptic 在自己沙箱里重跑命令独立核对，不再只能做公开抽查。
 
+### computer_exec 证据回读通道部署（2026-12-15）
+
+- 问题：需求矿场一期/二期取证时 cos 沙箱终端能执行但输出不可回读（终端文本不在 AT-SPI 树、剪贴板拒绝），只能人工辅助采集+附录页兜底，无人值守跑批缺一环。根因是本地 msb 桥只有 GUI 工具、没有命令执行工具（云端 box 代理的 `computer_exec` 本地桥未对齐）。
+- 修复（提交 `a19b3fd`）：`internal/computer/bridge.go` 的 gateInterceptor 在 tools/list 注入 `computer_exec`（名称/形态与云端一致）、tools/call 时本机侧经 `ExecShellTimeout`（msb stream 模式）执行回读，gate held 时拒绝，无 Exec 后端时不广告；`cmd/wuphf/computer_mcp.go` 接线 ExecRunner+argv 的 runtime/container。新增测试两条（注入与调用不转发、held 拒绝/空命令/无后端不广告），整包 `internal/computer` 测试与 `go vet` 通过（沙箱外跑，1.575s）。
+- 部署：新二进制 SHA256 `EA0F5C4AAE460B970315156A49BEA8DF234F30C6D3FEA7FBBE9240B2B9086B63` 双办公室生效（旧 `C43BC337…`；回滚点 `*.bak-20261215-execbridge`，主为仓库根、隔离为 `%TEMP%`）。主办公室预写 watchdog restart stamp 后只停 7892 进程树（保留隔离 7910 树），按 Restart-Broker 的 env 配方（SKILL_* 密钥从 auth.json 现读、不打印）与 logs 重定向重启；隔离办公室按手动配方（runtime home/模型 subq/fallback iceman）重启。两端 `/health` OK（主模型仍为 `opencode-go/subq-savant-1.4-free`）、wiki ready、msb runtime `daemon_up=true`。
+- 冒烟：隔离 cos 冷启沙箱 ready 后用 computer_exec 跑 `echo EXEC-READBACK-OK && date -u +%FT%TZ && hostname`，逐字回读 `exit 0` + 标记 + UTC 时间 + 容器主机名（msg-731）。后续雷达/矿场跑批优先用该工具取证与分页读证据文件（输出尾截断 4000 字符，命令上限 4000 字符），GUI 终端仅兜底。
+
 ### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
 
 - 背景：主模型上游持续 UnknownError（直测 ref `err_41eecdd5`，今晨 follow-up 重试仍三连败），cos 回合 `status=ok` 停在 2026-11-27。操作员拍板换 ember 或 subq；直测两者均 OK（`Reply with exactly: OK`），选 subq-savant-1.4-free（隔离办公室在用、headless 实测在案）。
