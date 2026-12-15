@@ -203,7 +203,10 @@ one-shot exec 同样在首个换行截断多行脚本。修法:`pkill -x cua-dri
 同日续完第三层(镜像/续传,已部署 `CD8D0F7E…`,回滚点 `*.bak-20261213-resume`):
 wheel 下载改 Aliyun 优先+官方兜底(实测 3.7MB/s vs 408KB/s)+`curl -C -` 真续传+
 慢速熔断;且发现双引号命令替换内带 `2>/dev/null` 会让 one-shot exec 在 host 侧
-直接被拒(改为无引号赋值先行),ensure 拆两段 exec 避开 guest 命令 ~4k 上限。
+直接被拒(改为无引号赋值先行),ensure 拆两段 exec 避开 4000 字符命令上限。
+续查(2026-12-15)根因更正:该拒绝源于 broker 把 `msb` 解析到 npm `.cmd` shim、
+经 cmd.exe 传参误解析(非 guest 问题);`runtimebin.LookPath` 已改 Windows 下优先真
+`.exe`,双办公室部署 `C43BC337…` 后面板多行 exec 与引号重定向写法均冒烟通过。
 回归:binary 降回 0.12.4+wheel 截断至 5MB 后 broker provision 全路径自动续传
 补齐、升级 0.20.0 并 ready。细节见 RESEARCH §10 同日新增条目。
 技术雷达 F1 补证已全链收口(2026-12-15):MSBJO-459 与 skeptic 复核

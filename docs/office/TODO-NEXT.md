@@ -981,6 +981,7 @@ prereg `70f5154`，工作区 `j20`，免费模型 `beam-free`。判分卡：`cor
 - 派单：根治 broker console exec 在 msb 下的多行截断（`ExecShellTimeout` 改 stream 模式）。eng 自建任务+worktree 分支实现并自测通过（commit `9f9ae43`，只改 `exec.go` 与测试），第一回合 731s `status=ok`。
 - 流程卡点：definition 只有 @cos 能写、但 cos 写不进 eng 的 DM 频道（403，Bot 间 DM 仅两成员可写），计划批准同样被拦。处理：操作员用 decision 接口代批 plan（recorded），eng 复核后成功 `submit_for_review`；自动审阅任务未生成（缺 verification definition），改由操作员做独立审阅（读全 diff + worktree 独立复跑验证命令全绿，`gofmt` 差异仅既存行），审阅结论发任务评论后人工批准，任务 done/approved，分支已快进合并回 `office-fixes`（合并后定向测试复跑全绿）。
 - 教训：成员 DM 频道隔离使 lead 无法替成员补 definition/批计划——代码任务应建在 lead 可写的频道（如 cos__human 或 general），或派单时把 definition 字段一次给定。eng 的 shell 白名单不含 `gofmt`（手写对齐可过，但已提交的 `microsandbox_test.go` 既存一处 gofmt 差异非本次引入）。
+- 部署（2026-12-15）：stream 修复先以 `9F044F61…` 双部署；部署后冒烟发现面板多行 exec 仍截断，续查根因为 `runtimebin.LookPath` 在 PATH 顺序下解析到 npm 的 `msb.cmd` shim、经 cmd.exe 传参吞换行，已修为优先真 `.exe` 并再次双部署 `C43BC337…`（含两项修复，回滚点 `*.bak-20261215-streamfix`）；复跑冒烟：多行脚本三行全出、引号重定向写法正常，`DRIFT: none`。
 - 隔离办公室 skeptic 已开沙箱（2026-12-15）：成员 `computer=sandbox` 后 provision 新建 `gawkbot-computer-c09411475daad05b`，11s 到 ready（Aliyun 镜像下载 wheel、装 0.20.0、daemon RUNNING、截图冒烟通过，skeptic 回合自述 1280×900 XFCE 空桌面）。下期雷达复审标准 2 可由 skeptic 在自己沙箱里重跑命令独立核对，不再只能做公开抽查。
 
 ### 主模型切换 hy4-flash-free → subq-savant-1.4-free（2026-12-13）
