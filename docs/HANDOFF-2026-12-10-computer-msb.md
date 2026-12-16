@@ -195,6 +195,12 @@ $env:OPENCODE_CONFIG = "$env:USERPROFILE\.wuphf-spaces\msbjourney\.config\openco
   gawkbot-computer-61f5a9fec615e5cd`(iso 频道 msg-731)。
   无人值守 routine 的最后一块短板(证据回读)已补齐,后续跑批
   优先用 computer_exec 取证,GUI 终端仅兜底。
+- 矿场周 routine 已建(2026-12-16):隔离办公室 slug
+  `demand-mine-weekly`,`0 22 * * 2`(周三 06:00 北京,与雷达周一
+  错峰),首跑 2026-12-22T22:00Z。payload v2 写死:computer_exec
+  取证优先、附录强制(E 续编、URL 全局去重)、归档只追加不改写
+  历史、F1–F4 与 P3/P5/P6 遗留纪律每期适用。主办公室老关卡
+  ACMER-4457 同日批准收口,两端无待批(仅两张 canceled 终态单)。
 
 ## 主办公室已启用 msb(2026-12-11)
 
